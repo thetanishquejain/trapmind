@@ -18,7 +18,7 @@ const MODELS = [...new Set([process.env.GEMINI_MODEL, "gemini-2.5-flash", "gemin
 
 const hasKey = () => !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
 
-async function askGemini({ system, user, schema, timeoutMs = 9000, temperature = 0.9, maxTokens = 700 }) {
+async function askGemini({ system, user, schema, timeoutMs = 9000, temperature = 0.9, maxTokens = 1500 }) {
   const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (!key) throw new Error("GEMINI_API_KEY is not set");
   let lastErr = null;

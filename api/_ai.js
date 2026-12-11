@@ -32,7 +32,7 @@ function toJsonSchema(s) {
 
 const parseJson = (text) => JSON.parse(String(text).replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ""));
 
-async function askOpenRouter({ system, user, schema, timeoutMs, temperature = 0.9, maxTokens = 700 }) {
+async function askOpenRouter({ system, user, schema, timeoutMs, temperature = 0.9, maxTokens = 1500 }) {
   const key = process.env.OPENROUTER_API_KEY;
   const deadline = Date.now() + timeoutMs;
   let lastErr = null;
