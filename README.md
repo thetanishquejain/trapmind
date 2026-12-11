@@ -1,4 +1,4 @@
-# TRAPMIND — the dungeon that learns how you die
+# TRAPMIND - the dungeon that learns how you die
 
 **Play it:** https://trapmind-lilac.vercel.app (desktop or phone in landscape)
 
