@@ -2587,20 +2587,35 @@ function bindHold(id, on, off) {
   el.addEventListener("pointercancel", release);
   el.addEventListener("pointerleave", release);
   el.addEventListener("contextmenu", (e) => e.preventDefault());
+  // iPhone Safari ignores user-scalable=no: a fast double tap on a button zooms the page.
+  // Cancelling the raw touch events stops that (pointer events above still fire).
+  for (const ev of ["touchstart", "touchend"]) el.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 }
+// No pinch or double-tap zoom anywhere while playing (iOS Safari).
+document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
+document.addEventListener("dblclick", (e) => { if (IS_TOUCH) e.preventDefault(); }, { passive: false });
+let lastTouchEnd = 0;
+document.addEventListener("touchend", (e) => {
+  const now = Date.now();
+  if (IS_TOUCH && now - lastTouchEnd < 350 && !e.target.closest("input, select, textarea, a")) e.preventDefault();
+  lastTouchEnd = now;
+}, { passive: false });
 bindHold("tc-left", () => (touch.left = true), () => (touch.left = false));
 bindHold("tc-right", () => (touch.right = true), () => (touch.right = false));
 bindHold("tc-jump",
   () => { touch.jump = true; jumpBuffered = 0.12; },
   () => (touch.jump = false)
 );
-document.getElementById("tc-restart").addEventListener("pointerdown", (e) => {
+const restartBtn = document.getElementById("tc-restart");
+restartBtn.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   if (Game.state === "play") Game.restartLevel(true);
 });
+for (const ev of ["touchstart", "touchend"]) restartBtn.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 
 function setTouchControlsVisible(v) {
   touchEl.classList.toggle("hidden", !(v && IS_TOUCH));
+  fit();   // the HUD may have just appeared: re-measure the layout
 }
 
 let selectedDiff = localStorage.getItem("tm_diff") || "normal";
@@ -2711,12 +2726,20 @@ function fit() {
   const vw = window.innerWidth;
   const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
   const pad = IS_TOUCH ? 0 : 36;
-  // Phone held sideways: keep a bar on each side for the thumb buttons, so they never cover the game.
+  const safe = safeInsets();
+  const root = document.documentElement.style;
+  // Phone held sideways: a bar on each side holds the thumb buttons, so they never cover the game.
+  // The bars include the notch / rounded-corner inset, or the buttons slide onto the game on iPhones.
   const side = IS_TOUCH && vw > vh;
-  const gutter = side ? Math.round(Math.min(150, Math.max(112, vw * 0.14))) : 0;
+  // Phone held upright: game full width at the top, HUD above it, big buttons right under it.
+  const upright = IS_TOUCH && vh >= vw;
+  const inset = Math.max(safe.l, safe.r);
+  const gutter = side ? Math.round(Math.max(Math.min(150, Math.max(112, vw * 0.14)), inset + 108)) : 0;
   document.body.classList.toggle("tc-side", side);
-  document.documentElement.style.setProperty("--gutter", gutter + "px");
-  const scale = Math.min((vw - pad - gutter * 2) / W, (vh - pad) / H);
+  document.body.classList.toggle("tc-portrait", upright);
+  root.setProperty("--gutter", gutter + "px");
+  root.setProperty("--inset", inset + "px");
+  const scale = upright ? vw / W : Math.min((vw - pad - gutter * 2) / W, (vh - pad) / H);
   const cw = Math.round(W * scale), ch = Math.round(H * scale);
   cv.style.width = cw + "px";
   cv.style.height = ch + "px";
@@ -2731,9 +2754,30 @@ function fit() {
     el.style.left = full ? "0px" : `calc(50% - ${cw / 2}px)`;
     el.style.top = full ? "0px" : `calc(50% - ${ch / 2}px)`;
   }
+  if (upright) {
+    // HUD sits in its own strip above the game instead of on top of it
+    hudEl.style.top = safe.t + "px";
+    const hudH = hudEl.classList.contains("hidden") ? 0 : hudEl.offsetHeight;
+    const top = safe.t + Math.max(hudH, 56);
+    cv.style.marginTop = top + "px";
+    root.setProperty("--ctl-top", top + ch + 18 + "px");
+  } else {
+    cv.style.marginTop = "";
+  }
   // portrait rotate hint
   const rot = document.getElementById("rotate-hint");
-  if (rot) rot.classList.toggle("show", IS_TOUCH && vw < vh);
+  if (rot) rot.classList.toggle("show", upright);
+}
+// env(safe-area-inset-*) read through a probe element (0 on phones without a notch)
+let safeProbe = null;
+function safeInsets() {
+  if (!safeProbe) {
+    safeProbe = document.createElement("div");
+    safeProbe.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
+    document.body.appendChild(safeProbe);
+  }
+  const s = getComputedStyle(safeProbe);
+  return { t: parseFloat(s.paddingTop) || 0, r: parseFloat(s.paddingRight) || 0, b: parseFloat(s.paddingBottom) || 0, l: parseFloat(s.paddingLeft) || 0 };
 }
 addEventListener("resize", fit);
 if (window.visualViewport) window.visualViewport.addEventListener("resize", fit);

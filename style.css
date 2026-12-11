@@ -521,17 +521,46 @@ details.fold:not([open]) { padding-top: 10px; padding-bottom: 10px; }
   .menu-side { width: 100% !important; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 }
 
-/* ---------------- phones held sideways (v2): buttons live in the side bars, never on the game */
+/* ================================================================ PHONES (v2)
+   No zoom on fast taps, and the touch buttons never sit on top of the game. */
+html, body { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+#touch-controls, .tc-btn, #topbar, canvas#game {
+  touch-action: none; -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+
+/* ---- held sideways: buttons live in the side bars (fit() sizes --gutter, including the notch) */
 body.tc-side #touch-controls { padding: 0; }
 body.tc-side .tc-group {
-  position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); width: var(--gutter);
-  justify-content: center; gap: 6px;
+  position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); width: var(--gutter);
+  box-sizing: border-box; justify-content: center; gap: 8px;
 }
-body.tc-side .tc-move { left: env(safe-area-inset-left); }
-body.tc-side .tc-actions { right: env(safe-area-inset-right); flex-direction: column; align-items: center; gap: 14px; }
-body.tc-side .tc-btn { opacity: 0.95; }
-body.tc-side .tc-move .tc-btn { width: calc((var(--gutter) - 18px) / 2); height: 74px; border-radius: 14px; }
-body.tc-side .tc-jump { width: calc(var(--gutter) - 22px); height: calc(var(--gutter) - 22px); max-width: 96px; max-height: 96px; }
-body.tc-side #tc-restart { position: static; width: 42px; height: 42px; opacity: 0.8; }
-body.tc-side #topbar { top: max(8px, env(safe-area-inset-top)); right: env(safe-area-inset-right); width: var(--gutter); justify-content: center; gap: 6px; }
+body.tc-side .tc-move { left: 0; padding-left: calc(var(--inset) * 0.8); }
+body.tc-side .tc-actions { right: 0; padding-right: calc(var(--inset) * 0.8); flex-direction: column; align-items: center; gap: 12px; }
+body.tc-side .tc-btn { opacity: 1; }
+body.tc-side .tc-move .tc-btn { width: calc((var(--gutter) - var(--inset) * 0.8 - 22px) / 2); height: 84px; }
+body.tc-side .tc-jump { width: min(92px, calc(var(--gutter) - var(--inset) * 0.8 - 18px)); height: min(92px, calc(var(--gutter) - var(--inset) * 0.8 - 18px)); }
+body.tc-side #tc-restart { position: static; width: 42px; height: 42px; opacity: 0.85; }
+body.tc-side #topbar { top: max(8px, env(safe-area-inset-top)); right: 0; width: var(--gutter); box-sizing: border-box; padding-right: calc(var(--inset) * 0.8); justify-content: center; gap: 6px; }
 body.tc-side .ic-btn { width: 38px; height: 38px; }
+body.tc-side .hud-right { margin-right: 0; }
+
+/* ---- held upright: game full width at the top, HUD above it, big buttons just below it */
+body.tc-portrait #stage { align-items: flex-start; }
+body.tc-portrait #hud { padding: 6px 8px; }
+body.tc-portrait #hud { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+body.tc-portrait .hud-right { margin-right: 0; flex-wrap: nowrap; gap: 4px; }
+body.tc-portrait .hud-left { flex-wrap: nowrap; gap: 4px; }
+body.tc-portrait .hud-chip { font-size: 10px; padding: 4px 6px; }
+body.tc-portrait .hud-chip.room b { font-size: 10px; }
+body.tc-portrait #topbar { top: calc(var(--ctl-top) + min(104px, 26vw) + 22px); right: auto; left: 50%; transform: translateX(-50%); gap: 12px; }
+body.tc-portrait .ic-btn { width: 44px; height: 44px; }
+body.tc-portrait #touch-controls { padding: 0; }
+body.tc-portrait .tc-group { position: fixed; top: var(--ctl-top); align-items: center; }
+body.tc-portrait .tc-move { left: max(14px, env(safe-area-inset-left)); gap: 12px; }
+body.tc-portrait .tc-actions { right: max(14px, env(safe-area-inset-right)); gap: 14px; }
+body.tc-portrait .tc-btn { opacity: 1; }
+body.tc-portrait .tc-move .tc-btn { width: min(88px, 22vw); height: min(88px, 22vw); }
+body.tc-portrait .tc-jump { width: min(104px, 26vw); height: min(104px, 26vw); }
+body.tc-portrait #tc-restart { position: static; width: 44px; height: 44px; opacity: 0.85; }
+body.tc-portrait #rotate-hint { top: calc(var(--ctl-top) + min(104px, 26vw) + 84px); bottom: auto; }
