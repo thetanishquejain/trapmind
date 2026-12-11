@@ -16,14 +16,16 @@ const OR_URL = "https://openrouter.ai/api/v1/chat/completions";
 // OpenRouter's auto-router, and the first model that answers is remembered and tried first next time.
 const OR_MODELS = [...new Set([
   process.env.OPENROUTER_MODEL,
-  "google/gemini-2.5-flash",
-  "google/gemini-2.0-flash-001",
-  "openai/gpt-4o-mini",
-  "anthropic/claude-3.5-haiku",
-  "meta-llama/llama-3.3-70b-instruct",
-  "mistralai/mistral-small-3.2-24b-instruct",
-  "deepseek/deepseek-chat-v3-0324",
-  "qwen/qwen-2.5-72b-instruct",
+  // Small, fast, JSON-schema capable models from different providers (OpenRouter list, Dec 2026).
+  "google/gemini-3.1-flash-lite",
+  "google/gemini-2.5-flash-lite",
+  "openai/gpt-6-luna",
+  "openai/gpt-5-nano",
+  "anthropic/claude-haiku-5.5",
+  "deepseek/deepseek-v4.1-flash",
+  "mistralai/mistral-small-2603",
+  "meta-llama/llama-4-scout",
+  "x-ai/grok-4.3",
   "openrouter/auto",            // last: allowed for more keys, but it may pick a slow model
 ].filter(Boolean))];
 let workingModel = null;
@@ -75,7 +77,7 @@ async function askOpenRouter({ system, user, schema, timeoutMs, temperature = 0.
               : { type: "json_object" },
             temperature,
             max_tokens: maxTokens,
-            ...(model === "openrouter/auto" ? { reasoning: { effort: "low" } } : {}),
+            reasoning: { effort: "low" },   // speed over depth; ignored by models that do not reason
           }),
           signal: ctrl.signal,
         });
@@ -91,7 +93,8 @@ async function askOpenRouter({ system, user, schema, timeoutMs, temperature = 0.
         if (!text) { fails.push(`${model}/${format}: empty answer`); break; }
         let json;
         try { json = parseJson(text); } catch (e) { fails.push(`${model}/${format}: bad JSON`); continue; }
-        workingModel = model;
+        // Remember what answered. For the auto-router, remember the model it picked (faster next time).
+        workingModel = model === "openrouter/auto" && data.model ? data.model : model;
         return { json, model: `openrouter:${data.model || model}` };
       } catch (err) {
         if (err.name !== "AbortError") throw err;
