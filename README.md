@@ -1,5 +1,7 @@
 # TRAPMIND — the dungeon that learns how you die
 
+**Play it:** https://trapmind-lilac.vercel.app (desktop or phone in landscape)
+
 A rage-bait trap platformer: **human vs AI**. You are a prisoner escaping a 6-room dungeon run by the
 **Trap Master**, an AI warden. It watches how you play, hides traps where your habits will walk into them,
 roasts you every time you die, and rebuilds the room when you run out of lives.
