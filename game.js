@@ -205,6 +205,7 @@ const AudioFX = (() => {
 // ---------------------------------------------------------------- input
 const keys = {};
 let jumpBuffered = 0;
+let touchJumpAt = -1e9;   // when the on-screen jump button was last pressed (performance.now)
 addEventListener("keydown", (e) => {
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(e.key)) e.preventDefault();
   if (!keys[e.code]) {
@@ -2067,12 +2068,17 @@ const Game = {
       p.coyote = 0;
       p.jumping = true;
       jumpBuffered = 0;
+      // Phone players tap the jump button (~60-100 ms) instead of holding it, and a tap that short
+      // cut the jump to 46-68 units: below the 70-unit steps rooms are built on. A touch jump always
+      // rises for at least 0.2 s (~86 units); holding longer still gives the full 91.
+      p.minRise = touch.jump || performance.now() - touchJumpAt < 200 ? 0.2 : 0;
       Telemetry.onJump(p, this.layout);
       AudioFX.jump();
       spawnDust(p.x + p.w / 2, p.y + p.h, 4);
     }
     if (p.vy >= 0) p.jumping = false;
-    if (!heldJump() && p.jumping && p.vy < -220) { p.vy = -220; p.jumping = false; }
+    p.minRise = Math.max(0, (p.minRise || 0) - dt);
+    if (!heldJump() && p.jumping && p.vy < -220 && p.minRise <= 0) { p.vy = -220; p.jumping = false; }
 
     p.vy = Math.min(p.vy + 2150 * dt, 980);
 
@@ -2635,7 +2641,7 @@ document.addEventListener("touchend", (e) => {
 bindHold("tc-left", () => (touch.left = true), () => (touch.left = false));
 bindHold("tc-right", () => (touch.right = true), () => (touch.right = false));
 bindHold("tc-jump",
-  () => { touch.jump = true; jumpBuffered = 0.12; },
+  () => { touch.jump = true; jumpBuffered = 0.12; touchJumpAt = performance.now(); },
   () => (touch.jump = false)
 );
 const restartBtn = document.getElementById("tc-restart");
