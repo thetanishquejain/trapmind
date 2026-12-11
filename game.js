@@ -1478,7 +1478,7 @@ function drawStone(x, y, w, h) {
 const bgCache = {};
 function roomBackground(id, hue) {
   if (bgCache[id]) return bgCache[id];
-  const LW = lo.width, LH = lo.height;
+  const LW = lo.width + BG_SLACK * 2, LH = lo.height;
   const c = document.createElement("canvas");
   c.width = LW; c.height = LH;
   const b = c.getContext("2d");
@@ -1494,25 +1494,71 @@ function roomBackground(id, hue) {
       if (rnd() < 0.18) { b.fillStyle = wall2; b.fillRect(x, y, 11, 6); }
     }
   }
-  // arched windows showing a blue sky and a cloud
+  return (bgCache[id] = c);
+}
+
+// ---- the living part of the background, drawn every frame on top of the cached wall:
+// the wall slides a little as you run (parallax), clouds drift past the windows, the banners sway,
+// the Trap Master's eye on each banner follows you, and dust floats in the air.
+const BG_SLACK = 8;   // low-res pixels the wall can slide each way
+function drawLiveBackground(id, hue, t, px, py) {
+  const LW = lo.width;
+  const ox = Math.round(-(px / W - 0.5) * BG_SLACK * 2);          // low-res px
+  const O = (ox - BG_SLACK) * PX;
+  ctx.drawImage(roomBackground(id, hue), O, 0, (LW + BG_SLACK * 2) * PX, H);
+  const P = (v) => (v + ox) * PX;                                   // wall-space low-res x -> world x
+  const mortar = `hsl(${hue}, 26%, 54%)`;
+  // windows
   const nWin = 2 + (id % 2);
   for (let k = 0; k < nWin; k++) {
     const wx = Math.round(40 + k * (LW - 80) / Math.max(1, nWin - 1) - 9), wy = 26;
-    b.fillStyle = mortar; b.fillRect(wx - 2, wy - 2, 22, 34);
-    b.fillStyle = "#8fd8ff"; b.fillRect(wx, wy + 4, 18, 26); b.fillRect(wx + 2, wy + 2, 14, 2); b.fillRect(wx + 5, wy, 8, 2);
-    b.fillStyle = "#c8eeff"; b.fillRect(wx, wy + 22, 18, 8);
-    b.fillStyle = "#ffffff"; b.fillRect(wx + 3 + (k * 5) % 8, wy + 10, 7, 2); b.fillRect(wx + 5 + (k * 5) % 8, wy + 8, 4, 2);
-    b.fillStyle = `hsl(${hue}, 20%, 30%)`;
-    for (let i = 1; i < 4; i++) b.fillRect(wx + i * 5 - 1, wy + 2, 1, 28);
+    ctx.fillStyle = mortar; ctx.fillRect(P(wx - 2), (wy - 2) * PX, 22 * PX, 34 * PX);
+    ctx.fillStyle = "#8fd8ff";
+    ctx.fillRect(P(wx), (wy + 4) * PX, 18 * PX, 26 * PX); ctx.fillRect(P(wx + 2), (wy + 2) * PX, 14 * PX, 2 * PX); ctx.fillRect(P(wx + 5), wy * PX, 8 * PX, 2 * PX);
+    ctx.fillStyle = "#c8eeff"; ctx.fillRect(P(wx), (wy + 22) * PX, 18 * PX, 8 * PX);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(P(wx), (wy + 2) * PX, 18 * PX, 28 * PX); ctx.clip();
+    for (let c = 0; c < 2; c++) {                                    // two clouds drifting right
+      const cx = Math.floor(((t * (3 + c * 2) + k * 11 + c * 15) % 30)) - 8;
+      const cy = wy + 8 + c * 8;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(P(wx + cx), cy * PX, 7 * PX, 2 * PX); ctx.fillRect(P(wx + cx + 2), (cy - 2) * PX, 4 * PX, 2 * PX);
+    }
+    // a bird crosses now and then
+    const bt = (t * 0.6 + k * 0.37) % 5;
+    if (bt < 1) { ctx.fillStyle = "#3a3a4a"; const bx = wx + Math.floor(bt * 24) - 3, by = wy + 6 + (Math.floor(t * 6) % 2);
+      ctx.fillRect(P(bx), by * PX, PX, PX); ctx.fillRect(P(bx + 1), (by + 1) * PX, PX, PX); ctx.fillRect(P(bx + 2), by * PX, PX, PX); }
+    ctx.restore();
+    ctx.fillStyle = `hsl(${hue}, 20%, 30%)`;
+    for (let i = 1; i < 4; i++) ctx.fillRect(P(wx + i * 5 - 1), (wy + 2) * PX, PX, 28 * PX);
   }
-  // two hanging banners with the Trap Master's eye
+  // banners: sway at the bottom, and the eye watches the player
   for (const bx of [Math.round(LW * 0.27), Math.round(LW * 0.73)]) {
-    b.fillStyle = "#b3262d"; b.fillRect(bx - 6, 0, 12, 34); b.fillRect(bx - 6, 34, 4, 3); b.fillRect(bx + 2, 34, 4, 3);
-    b.fillStyle = "#7f161c"; b.fillRect(bx - 6, 0, 1, 34); b.fillRect(bx + 5, 0, 1, 34);
-    b.fillStyle = "#ffe3a3"; b.fillRect(bx - 3, 13, 6, 4);
-    b.fillStyle = "#1b1014"; b.fillRect(bx - 1, 14, 2, 2);
+    for (let row = 0; row < 37; row++) {
+      const sway = Math.round(Math.sin(t * 1.6 + bx) * (row / 37) * 2);
+      const x0 = bx - 6 + sway;
+      if (row < 34) {
+        ctx.fillStyle = "#b3262d"; ctx.fillRect(P(x0), row * PX, 12 * PX, PX);
+        ctx.fillStyle = "#7f161c"; ctx.fillRect(P(x0), row * PX, PX, PX); ctx.fillRect(P(x0 + 11), row * PX, PX, PX);
+      } else {
+        ctx.fillStyle = "#b3262d"; ctx.fillRect(P(x0), row * PX, 4 * PX, PX); ctx.fillRect(P(x0 + 8), row * PX, 4 * PX, PX);
+      }
+    }
+    const ex = bx - 3 + Math.round(Math.sin(t * 1.6 + bx) * 0.75);
+    ctx.fillStyle = "#ffe3a3"; ctx.fillRect(P(ex), 13 * PX, 6 * PX, 4 * PX);
+    const look = clamp(Math.round((px - P(bx)) / 160), -2, 2), lookY = py > 200 ? 1 : 0;
+    const blink = (t + bx) % 4 > 3.85;
+    ctx.fillStyle = "#1b1014";
+    if (blink) ctx.fillRect(P(ex), 15 * PX, 6 * PX, PX);
+    else ctx.fillRect(P(ex + 2 + Math.sign(look) * Math.min(2, Math.abs(look))), (14 + lookY) * PX, 2 * PX, 2 * PX);
   }
-  return (bgCache[id] = c);
+  // dust floating in the air
+  ctx.fillStyle = "rgba(255, 246, 220, 0.55)";
+  for (let i = 0; i < 16; i++) {
+    const dx = ((i * 61.7 + t * (5 + (i % 4) * 3)) % (W + 40)) - 20;
+    const dy = 60 + ((i * 97) % 360) + Math.sin(t * 0.9 + i) * 10;
+    ctx.fillRect(snap(dx), snap(dy), PX, PX);
+  }
 }
 
 // A small pixel torch: brown stick, two-frame flame. No glow.
@@ -1667,12 +1713,22 @@ const Game = {
   },
 
   // (Re)build the current room from this.layout. Called on every respawn: the traps stay the same.
+  // Every room is a bit meaner than the last: on Easy/Normal, trap speed and reaction time slide 75% of
+  // the way to Hard by the final room.
+  roomD(i) {
+    const D = this.D, Hd = TrapRules.DIFFICULTY.hard;
+    if (D.id === "hard") return D;
+    const f = 0.75 * i / Math.max(1, TrapRules.ROOMS.length - 1);
+    return { ...D, hazard: D.hazard + (Hd.hazard - D.hazard) * f, react: D.react + (Hd.react - D.react) * f };
+  },
+
   loadLevel(i) {
     this.levelIndex = i;
     const def = this.roomDef;
     this.flags = {};
-    this.level = buildRoom(def.id, this.layout, this.D);
+    this.level = buildRoom(def.id, this.layout, this.roomD(i));
     this.level.name = def.name;
+    this.bestDist = Infinity;
     setStoneHue(this.level.hue);
     this.spawnPlayer();
     stains = [];
@@ -1729,13 +1785,17 @@ const Game = {
     const hit = Telemetry.onDeath(x, y, cause);
     AudioFX.death();
     if (!quiet) { spawnBlood(x, y); addStain(x, Math.min(y + 20, 478)); }
-    addGrave(x, Math.min(y + 16, 480));
     this.shake(9, 0.3);
     this.state = "dead";
     this.deathT = 0;
     // Same slot again? Call it out, Trap Adventure style.
     if (hit && hit.slot !== "base" && hit.count >= 2 && hit.count < ORDINAL.length) this.deathLine = `${ORDINAL[hit.count]} TIME.`;
     else this.deathLine = CAUSE_HEADLINE[cause] || HEADLINES[Math.floor(Math.random() * HEADLINES.length)];
+    { const sp = this.level.spawn, d = this.level.door.pos;
+      const start = Math.hypot(sp.x + 13 - (d.x + 19), sp.y + 16 - (d.y + 32)) || 1;
+      const pct = Math.round(clamp(1 - (this.bestDist ?? start) / start, 0, 0.99) * 100);
+      this.deathSub = pct >= 40 ? (pct >= 90 ? `${pct}% THERE. SO CLOSE. LOL.` : `YOU WERE ${pct}% THERE.`) : ""; }
+    this.bestDist = Infinity;
     // The roast.
     const door = this.level.door.pos;
     const nearDoor = Math.hypot(x - (door.x + 19), y - (door.y + 32)) < 170;
@@ -1995,6 +2055,7 @@ const Game = {
     }
 
     Telemetry.tick(dt, p, this.layout);
+    { const d = this.level.door.pos; this.bestDist = Math.min(this.bestDist ?? Infinity, Math.hypot(p.x + p.w / 2 - (d.x + 19), p.y + p.h / 2 - (d.y + 32))); }
     if (this.level.door.playerWins(p)) this.winLevel();
   },
 
@@ -2008,10 +2069,10 @@ const Game = {
     ctx.fillRect(0, 0, W, H);
     worldText.length = 0;
     if (!this.level) {
-      ctx.drawImage(roomBackground(0, 210), 0, 0, W, H);
+      drawLiveBackground(0, 210, this.time, W / 2 + Math.sin(this.time * 0.3) * 200, 300);
       [[120, 300], [480, 160], [840, 300]].forEach(([x, y], i) => drawTorch(x, y, this.time, i));
     } else {
-      ctx.drawImage(roomBackground(this.roomDef.id, this.level.hue), 0, 0, W, H);
+      drawLiveBackground(this.roomDef.id, this.level.hue, this.time, this.player ? this.player.x : W / 2, this.player ? this.player.y : 300);
       (this.level.torches || []).forEach(([x, y], i) => drawTorch(x, y, this.time, i));
       ctx.fillStyle = theme.blood;
       for (const st of stains) { const z = st.r > 6 ? PX * 2 : PX; ctx.fillRect(snap(st.x), snap(st.y), z * 2, z); }
@@ -2020,7 +2081,6 @@ const Game = {
         if (so.x + so.w < 0 || so.x > W) continue;
         drawStone(so.x, so.y, so.w, so.h);
       }
-      drawGraves();
       for (const t of this.level.traps) t.draw();
       if (this.lantern) drawLanternMarks(this);
       if (this.state === "play" || this.state === "win" || this.state === "betweenLevels") this.drawPlayer();
@@ -2048,6 +2108,7 @@ const Game = {
         const size = this.deathLine.length > 14 ? 26 : this.deathLine.length > 9 ? 34 : 44;
         const wob = Math.round(Math.sin(this.time * 40) * 3 * (1 - this.deathT));
         outlinedText(this.deathLine, W / 2 + wob, H / 2 - 4, size, theme.danger, "center", HEAD, 400, 8);
+        if (this.deathSub) outlinedText(this.deathSub, W / 2, H / 2 + 30, 14, "#ffcc33", "center", HEAD, 400, 6);
         ctx.globalAlpha = 1;
       }
       if ((this.state === "win" || this.state === "betweenLevels") && this.tally) this.drawTally();
@@ -2155,50 +2216,126 @@ const Game = {
     ctx.restore();
   },
 
+  // INMATE #404 ("brain not found"): jailed for falling asleep at work. Sleepy when idle, wide awake
+  // when running, screaming when falling, and dragging a ball and chain that bounces behind him.
   drawPlayer() {
     const p = this.player;
+    const now = this.time, dt = clamp(now - (this._lastDraw ?? now), 0, 0.05);
+    this._lastDraw = now;
+    const idle = p.grounded && Math.abs(p.vx) < 10;
+    this.idleT = idle ? (this.idleT || 0) + dt : 0;
+    this.updateBall(dt);
     if (this.invuln > 0 && Math.floor(this.time * 16) % 2) return;
-    let legs = PLAYER_LEGS.idle;
-    if (!p.grounded) legs = PLAYER_LEGS.jump;
-    else if (Math.abs(p.vx) > 40) legs = Math.floor(this.time * 12) % 2 ? PLAYER_LEGS.run1 : PLAYER_LEGS.run2;
-    const blink = p.grounded && Math.abs(p.vx) < 40 && (this.time % 3.2) > 3.05;
-    const map = [...(blink ? PLAYER_TOP_BLINK : PLAYER_TOP), ...legs];
-    const x = snap(p.x + p.w / 2 - 15), y = snap(p.y + p.h - 33);
-    drawPixelMap(map, PLAYER_PAL, x, y, PX, p.face < 0);
+    this.drawBall();
+
+    let legs = INMATE_LEGS.idle;
+    if (!p.grounded) legs = INMATE_LEGS.jump;
+    else if (Math.abs(p.vx) > 40) legs = Math.floor(this.time * 12) % 2 ? INMATE_LEGS.run1 : INMATE_LEGS.run2;
+    const bob = idle && Math.floor(this.time * 2) % 2 ? PX : 0;          // slow tired breathing
+    const x = snap(p.x + p.w / 2 - 18), y = snap(p.y + p.h - 36);
+    const flip = p.face < 0;
+    drawPixelMap(INMATE_TOP.slice(7), INMATE_PAL, x, y + 21, PX, flip);   // body stays put
+    drawPixelMap(legs, INMATE_PAL, x, y + 30, PX, flip);
+    drawPixelMap(INMATE_TOP.slice(0, 7), INMATE_PAL, x, y + bob, PX, flip); // the head nods
+
+    // face: cells on the 12-wide grid, mirrored when facing left
+    const cell = (c, r, col, w = 1, h = 1) => {
+      ctx.fillStyle = col;
+      const cc = flip ? 12 - c - w : c;
+      ctx.fillRect(x + cc * PX, y + bob + r * PX, w * PX, h * PX);
+    };
+    const K = "#1b1418", Wt = "#ffffff", bag = "#b9869a";
+    const falling = !p.grounded && p.vy > 330;
+    const rising = !p.grounded && p.vy < -200;
+    const blink = idle && (this.time % 3.4) > 3.25;
+    if (falling) {                     // AAAAAAA
+      cell(4, 2, Wt, 3, 2); cell(8, 2, Wt, 3, 2);
+      cell(5, 3, K); cell(9, 3, K);
+      cell(6, 4, K, 2, 2); cell(6, 5, "#e8202a", 2, 1); cell(6, 6, K, 2, 1);
+    } else if (idle || blink) {        // drained: heavy lids, eye bags, flat mouth
+      cell(5, 3, K, 2, 1); cell(8, 3, K, 2, 1);
+      cell(5, 4, bag, 2, 1); cell(8, 4, bag, 2, 1);
+      cell(7, 5, K, 1, 1);
+    } else {                           // awake, eyes forward (up when jumping)
+      cell(5, 2, Wt, 2, 2); cell(8, 2, Wt, 2, 2);
+      cell(6, rising ? 2 : 3, K); cell(9, rising ? 2 : 3, K);
+      cell(5, 4, bag, 2, 1); cell(8, 4, bag, 2, 1);
+      cell(7, 5, K, 2, 1);
+    }
+    // zzz when you leave him standing
+    if (this.idleT > 2.2) {
+      ctx.fillStyle = "#fff3dc";
+      for (let k = 0; k < 3; k++) {
+        const ph = (this.idleT * 0.8 + k / 3) % 1;
+        const zx = snap(p.x + p.w / 2 + (flip ? -14 : 14) + ph * 18 * (flip ? -1 : 1)), zy = snap(p.y - 6 - ph * 30);
+        const s = PX;
+        ctx.fillRect(zx, zy, s * 4, s); ctx.fillRect(zx + s * 2, zy + s, s, s); ctx.fillRect(zx + s, zy + s * 2, s, s); ctx.fillRect(zx, zy + s * 3, s * 4, s);
+      }
+    }
 
     if (this.shield) {
       ctx.fillStyle = "#6cb8ff";
-      const cx = snap(p.x + p.w / 2), cy = snap(p.y + p.h / 2), rr = 24 + (Math.floor(this.time * 6) % 2) * PX;
+      const cx = snap(p.x + p.w / 2), cy = snap(p.y + p.h / 2), rr = 26 + (Math.floor(this.time * 6) % 2) * PX;
       for (let k = 0; k < 16; k++) {
         const ang = (k / 16) * Math.PI * 2;
         ctx.fillRect(snap(cx + Math.cos(ang) * rr), snap(cy + Math.sin(ang) * rr), PX, PX);
       }
     }
-    if (p.grounded && Math.abs(p.vx) > 180 && Math.random() < 0.25) {
-      spawnDust(p.x + p.w / 2 - p.face * 10, p.y + p.h, 1);
+    if (p.grounded && Math.abs(p.vx) > 180 && Math.random() < 0.25) spawnDust(p.x + p.w / 2 - p.face * 10, p.y + p.h, 1);
+  },
+
+  // The ball and chain: a little physics toy tied to the back ankle. Pure decoration (never kills).
+  updateBall(dt) {
+    const p = this.player, L = 34, r = 7;
+    const ax = p.x + p.w / 2 - p.face * 8, ay = p.y + p.h - 4;
+    let b = this.ball;
+    if (!b || Math.hypot(b.x - ax, b.y - ay) > 120) b = this.ball = { x: ax - p.face * 24, y: p.y + p.h - r, vx: 0, vy: 0 };
+    b.vy += 1900 * dt;
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    let floor = Infinity;
+    for (const s of this.level.solids) if (b.x > s.x && b.x < s.x + s.w && s.y >= b.y - r - 6 && s.y < floor) floor = s.y;
+    if (b.y + r > floor) { b.y = floor - r; if (b.vy > 120) AudioFX.land && Math.random() < 0.15 && AudioFX.land(); b.vy *= -0.35; b.vx *= 0.82; }
+    const dx = b.x - ax, dy = b.y - ay, d = Math.hypot(dx, dy);
+    if (d > L) {                       // chain taut: pull the ball along
+      const nx = dx / d, ny = dy / d;
+      b.x = ax + nx * L; b.y = ay + ny * L;
+      const out = b.vx * nx + b.vy * ny;
+      if (out > 0) { b.vx -= out * nx * 1.2; b.vy -= out * ny * 1.2; }
+      b.vx += p.vx * 0.04;
     }
+    b.ax = ax; b.ay = ay;
+  },
+  drawBall() {
+    const b = this.ball;
+    if (!b) return;
+    ctx.fillStyle = "#5a4a60";
+    for (let k = 1; k < 5; k++) ctx.fillRect(snap(b.ax + (b.x - b.ax) * k / 5), snap(b.ay + (b.y - b.ay) * k / 5 + Math.sin(k * 1.4) * 1.5), PX, PX);
+    const x = snap(b.x - 6), y = snap(b.y - 6);
+    ctx.fillStyle = "#1b1418"; ctx.fillRect(x + PX, y, PX * 2, PX * 4); ctx.fillRect(x, y + PX, PX * 4, PX * 2);
+    ctx.fillStyle = "#4a4458"; ctx.fillRect(x + PX, y + PX, PX * 2, PX * 2);
+    ctx.fillStyle = "#8a84a0"; ctx.fillRect(x + PX, y + PX, PX, PX);
   },
 };
 
 // ---- pixel art (all hand-placed)
-const PLAYER_PAL = { K: "#1b1418", W: "#fbf3e4", P: "#1b1418", O: "#ff8a1f", o: "#c4520c", S: "#f7c9a0" };
-const PLAYER_TOP = [
-  "..KKKKKK..",
-  ".KWWWWWWK.",
-  "KWWWWWWWWK",
-  "KWWWPWWWPK",
-  "KWWWPWWWPK",
-  ".KWWWWWWK.",
-  "KOOOOOOOOK",
-  "KooooooooK",
-  "KOOOOOOOOK",
+const INMATE_PAL = { K: "#1b1418", S: "#f3cfa6", H: "#3a2418", O: "#ff8a1f", o: "#2b1d24", N: "#fff3dc" };
+const INMATE_TOP = [
+  "....HH.H....",
+  "..HHHHHHHH..",
+  ".KSSSSSSSSK.",
+  "KSSSSSSSSSSK",
+  "KSSSSSSSSSSK",
+  "KSSSSSSSSSSK",
+  ".KKSSSSSSKK.",
+  "KOOOOOOOOOOK",
+  "KooooooooooK",
+  "KOONNNNNOOOK",
 ];
-const PLAYER_TOP_BLINK = [...PLAYER_TOP.slice(0, 3), "KWWWWWWWWK", "KWWWPWWWPK", ...PLAYER_TOP.slice(5)];
-const PLAYER_LEGS = {
-  idle: [".KoK..KoK.", ".KK...KK.."],
-  run1: ["KoK....KoK", "KK......KK"],
-  run2: ["..KoKKoK..", "..KK.KK..."],
-  jump: [".KoK..KoK.", "KK......KK"],
+const INMATE_LEGS = {
+  idle: [".KOK....KOK.", ".KK.....KK.."],
+  run1: ["KOK......KOK", "KK........KK"],
+  run2: ["...KOKKOK...", "...KK.KK...."],
+  jump: [".KOK....KOK.", "KK........KK"],
 };
 const EYE = ["..KKKKK..", ".KWWWWWK.", "KWWRRRWWK", "KWRRBRRWK", "KWWRRRWWK", ".KWWWWWK.", "..KKKKK.."];
 
@@ -2312,9 +2449,7 @@ function showVerdict(v, before) {
       ch.appendChild(li);
     }
   }
-  document.getElementById("verdict-src").textContent = thinking ? "" :
-    (v.ai ? `rebuilt by the AI Trap Master${v.model ? ` (${v.model})` : ""}` : "rebuilt by the Trap Master's rulebook (AI offline)") +
-    (v.sources && v.sources.length ? ` · notes used: ${v.sources.join(", ")}` : "");
+  document.getElementById("verdict-src").textContent = "";
   document.getElementById("verdict-btn").classList.toggle("hidden", thinking);
   document.getElementById("verdict-left").textContent = thinking ? "" :
     (Number.isFinite(Game.D.rebuilds)
