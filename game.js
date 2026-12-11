@@ -2734,7 +2734,7 @@ function fit() {
   // Phone held upright: game full width at the top, HUD above it, big buttons right under it.
   const upright = IS_TOUCH && vh >= vw;
   const inset = Math.max(safe.l, safe.r);
-  const gutter = side ? Math.round(Math.max(Math.min(150, Math.max(112, vw * 0.14)), inset + 108)) : 0;
+  const gutter = side ? Math.round(Math.max(Math.min(150, Math.max(118, vw * 0.14)), inset + 118)) : 0;
   document.body.classList.toggle("tc-side", side);
   document.body.classList.toggle("tc-portrait", upright);
   root.setProperty("--gutter", gutter + "px");
