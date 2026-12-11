@@ -62,11 +62,12 @@ npm run dev        # http://localhost:3000
 npm test           # rules, scoring, planner, RAG, roasts and API checks (no key needed)
 ```
 
-To turn the AI on, copy `.env.example` to `.env.local` and set `GEMINI_API_KEY`
-(on Vercel: Project → Settings → Environment Variables). Then check it:
+To turn the AI on, copy `.env.example` to `.env.local` and set `OPENROUTER_API_KEY` (used first,
+default model Gemini 2.5 Flash via OpenRouter) and/or `GEMINI_API_KEY` (Google directly, used as the
+backup). On Vercel: Project → Settings → Environment Variables. Then check it:
 
 ```bash
-npm run check-ai   # runs arm, rebuild and roasts against Gemini and prints the answers
+npm run check-ai   # runs arm, rebuild and roasts against the AI and prints the answers
 ```
 
 The key stays on the server: the browser only talks to `/api/trapmaster`.

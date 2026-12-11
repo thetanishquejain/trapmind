@@ -1,5 +1,5 @@
 // Checks that the Trap Master can reach Gemini with your key, for all three AI jobs.
-// Usage: put GEMINI_API_KEY=... in .env.local, then `npm run check-ai`.
+// Usage: put OPENROUTER_API_KEY=... and/or GEMINI_API_KEY=... in .env.local, then `npm run check-ai`.
 // It prints what the AI answered (or why it fell back to the rule planner). The key is never printed.
 const fs = require("fs");
 for (const f of [".env.local", ".env"]) {
@@ -11,13 +11,15 @@ for (const f of [".env.local", ".env"]) {
 }
 const R = require("../js/trapmind-rules.js");
 const api = require("../api/trapmaster.js");
-const { hasKey, MODELS } = require("../api/_gemini.js");
+const { hasKey, hasOpenRouter, OR_MODELS } = require("../api/_ai.js");
+const gemini = require("../api/_gemini.js");
 
 if (!hasKey()) {
-  console.log("No GEMINI_API_KEY found (.env.local or environment). The game will use the rule planner.");
+  console.log("No OPENROUTER_API_KEY or GEMINI_API_KEY found (.env.local or environment). The game will use the rule planner.");
   process.exit(1);
 }
-console.log("Key found. Models to try:", MODELS.join(", "));
+if (hasOpenRouter()) console.log("OpenRouter key found. Models:", OR_MODELS.join(", "));
+if (gemini.hasKey()) console.log("Gemini key found. Models:", gemini.MODELS.join(", "));
 
 const telemetry = {
   stats: { avgSpeed: 150, moveRatio: 0.6, jumpsPerSec: 2.4, jumps: 36, flatJumps: 28, edgeJumps: 2, lateJumps: 0, idleNearTraps: 0 },
@@ -43,6 +45,6 @@ const call = (body) => new Promise((resolve) => {
     console.log(JSON.stringify({ ...out, habits: undefined }, null, 2));
     if (out.ai) ok++;
   }
-  console.log(`\n${ok}/3 AI jobs answered by Gemini.`);
+  console.log(`\n${ok}/3 AI jobs answered by the AI.`);
   process.exit(ok === 3 ? 0 : 1);
 })();

@@ -17,7 +17,7 @@
  */
 const Rules = require("../js/trapmind-rules.js");
 const { buildTags, retrieve } = require("./_trapnotes.js");
-const { askGemini, hasKey } = require("./_gemini.js");
+const { askAI, hasKey } = require("./_ai.js");   // OpenRouter first, then Gemini directly
 
 const PLAYABLE = Rules.TYPE_IDS;
 const MODES = ["rebuild", "arm", "roasts", "react"];
@@ -195,7 +195,7 @@ module.exports = async function handler(req, res) {
   if (!hasKey()) return res.status(200).json(ruleAnswer());
 
   try {
-    const { json: plan, model } = await askGemini({
+    const { json: plan, model } = await askAI({
       system: SYSTEM_PROMPT,
       user: buildUserPrompt(v, habits, mercy, notes),
       schema: schemaFor(v.mode, v.roomDef),

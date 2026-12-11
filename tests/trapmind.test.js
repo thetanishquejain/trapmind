@@ -253,5 +253,31 @@ function call(body) {
     }
   });
 
+  await test("OpenRouter: key in a Bearer header, JSON schema converted, used before Gemini", async () => {
+    delete process.env.GEMINI_API_KEY;
+    process.env.OPENROUTER_API_KEY = "or-test-key-not-real";
+    const realFetch = global.fetch;
+    let seen = null;
+    const answer = { layout: { s1: "crumble", s2: "spikes_pop", s3: "none", s4: "none" }, roasts: ["Gravity sends its regards.", "Again?"] };
+    global.fetch = async (url, opts) => { seen = { url, headers: opts.headers, body: JSON.parse(opts.body) };
+      return { ok: true, status: 200, json: async () => ({ model: "google/gemini-2.5-flash", choices: [{ message: { content: JSON.stringify(answer) } }] }), text: async () => "" }; };
+    try {
+      const r = await call({ mode: "react", room: 1, layout: R.ROOMS[0].defaultLayout, telemetry: tele("rusher", { s1: 1 }), death: { slot: "s1", cause: "floor_drop", alive: 1, inRoom: 1 } });
+      assert.ok(seen.url.includes("openrouter.ai"));
+      assert.strictEqual(seen.headers.authorization, "Bearer or-test-key-not-real");
+      assert.strictEqual(seen.body.response_format.json_schema.schema.type, "object");
+      assert.strictEqual(seen.body.response_format.json_schema.schema.properties.layout.properties.s1.type, "string");
+      assert.strictEqual(r.body.ai, true);
+      assert.ok(r.body.model.startsWith("openrouter:"));
+      assert.deepStrictEqual(r.body.layout, answer.layout);
+      // A rejected key (401) is not retried on other models and falls back to the rules.
+      let calls = 0;
+      global.fetch = async () => { calls++; return { ok: false, status: 401, json: async () => ({}), text: async () => "no auth" }; };
+      const r2 = await call({ mode: "roasts", room: 1, telemetry: tele("rusher", {}) });
+      assert.strictEqual(r2.body.ai, false);
+      assert.strictEqual(calls, 1);
+    } finally { global.fetch = realFetch; delete process.env.OPENROUTER_API_KEY; }
+  });
+
   console.log(`\n${passed} passed${process.exitCode ? ", some FAILED" : ""}`);
 })();
