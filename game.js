@@ -2167,13 +2167,25 @@ const Game = {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = "#120c14";
-    ctx.fillRect(0, 0, W, H);
+    const iw = cv.width;                 // 960 normally; narrower on a phone held upright (zoomed view)
+    ctx.fillRect(0, 0, iw, H);
     const sh = this.shakeAmt > 0 ? this.shakeAmt : 0;
-    ctx.drawImage(lo, snap(rand(-sh, sh)), snap(rand(-sh, sh)), W, H);
+    const zoomed = iw < W && this.level && this.player;
+    const camX = zoomed ? this.followCam(iw) : 0;   // left edge of the view, in world units
+    if (zoomed) ctx.drawImage(lo, camX / PX, 0, iw / PX, H / PX, snap(rand(-sh, sh)), snap(rand(-sh, sh)), iw, H);
+    else ctx.drawImage(lo, snap(rand(-sh, sh)), snap(rand(-sh, sh)), W, H);
 
     // 3) Text on top, crisp, in pixel fonts with a hard outline.
     ctx.textBaseline = "alphabetic";
+    ctx.save();
+    if (zoomed) ctx.translate(-camX, 0);  // signs in the world move with the camera
     for (const t of worldText) outlinedText(t.text, t.x, t.y, t.size, t.color, t.align, FONT, 700, t.stroke ?? 5);
+    ctx.restore();
+    if (iw < W) {
+      // screen messages keep their full-screen layout, shrunk to fit the narrower view
+      const k = iw / W;
+      ctx.translate(iw / 2, H / 2); ctx.scale(k, k); ctx.translate(-W / 2, -H / 2);
+    }
     if (this.level) {
       if (this.state === "dead" || this.state === "respawning") {
         const a = clamp(this.deathT * 6, 0, 1);
@@ -2192,6 +2204,8 @@ const Game = {
     ctx.restore();
 
     if (this.wipe > 0.001) {
+      ctx.save();
+      ctx.translate((iw - W) / 2, 0);    // keep the iris centred on a narrow view
       // pixel iris wipe: drawn as stepped bars instead of a smooth circle
       const maxR = Math.hypot(W, H) / 2 + 40;
       const r = Math.max((1 - this.wipe) * maxR, 0);
@@ -2203,7 +2217,23 @@ const Game = {
         ctx.fillRect(0, y, l, PX * 4);
         ctx.fillRect(rr, y, W - rr, PX * 4);
       }
+      ctx.restore();
     }
+  },
+
+  // Phone held upright: the view shows part of the room and follows the player, looking a little
+  // ahead in the direction they face. Returns the view's left edge in world units, on the pixel grid.
+  followCam(iw) {
+    const p = this.player;
+    const lead = clamp(p.vx * 0.25, -60, 60) + p.face * 40;
+    const target = clamp(p.x + p.w / 2 + lead - iw / 2, 0, W - iw);
+    const now = this.time;
+    const dt = this.camT == null ? 1 : clamp(now - this.camT, 0, 0.1);
+    this.camT = now;
+    if (this.camX == null || this.camRoom !== this.roomDef.id || Math.abs(target - this.camX) > iw) this.camX = target;
+    else this.camX += (target - this.camX) * Math.min(1, dt * 5);
+    this.camRoom = this.roomDef.id;
+    return clamp(Math.round(this.camX / PX) * PX, 0, W - iw);
   },
 
   // The Trap Master's speech bubble (death roasts and comments).
@@ -2573,6 +2603,8 @@ function wireTopbar() {
   if (bt) bt.addEventListener("click", () => { toggleTheme(); });
   if (bm) bm.addEventListener("click", () => { AudioFX.init(); setMuteIcon(AudioFX.toggleMute()); });
   if (bf) bf.addEventListener("click", () => { toggleFullscreen(); });
+  // iPhone Safari has no fullscreen for web pages: hide a button that would do nothing
+  if (bf && !(document.fullscreenEnabled || document.webkitFullscreenEnabled)) bf.classList.add("hidden");
   setMuteIcon(AudioFX.isMuted());
   setFsIcon();
 }
@@ -2739,13 +2771,31 @@ function fit() {
   document.body.classList.toggle("tc-portrait", upright);
   root.setProperty("--gutter", gutter + "px");
   root.setProperty("--inset", inset + "px");
-  const scale = upright ? vw / W : Math.min((vw - pad - gutter * 2) / W, (vh - pad) / H);
-  const cw = Math.round(W * scale), ch = Math.round(H * scale);
+  let cw, ch, iw = W, top = 0;
+  if (upright) {
+    // Upright phone: HUD strip on top, a controller panel at the bottom, and the game fills the
+    // height in between. It is zoomed in (the view follows the player) but always shows at least
+    // 60% of the room's width, so traps ahead stay in sight.
+    hudEl.style.width = vw + "px";
+    const hudH = hudEl.classList.contains("hidden") ? 0 : hudEl.offsetHeight;
+    const ctlH = Math.round(Math.min(220, Math.max(170, vh * 0.27))) + safe.b;
+    top = safe.t + Math.max(hudH, 44);
+    const availH = vh - top - ctlH - 6;
+    const frac = clamp(vw / (availH * W / H), 0.6, 1);
+    iw = Math.round((W * frac) / PX) * PX;
+    cw = vw; ch = Math.round((vw * H) / iw);
+    // any height left over goes to the controller panel, not to empty bands around the game
+    root.setProperty("--ctl-h", Math.max(ctlH, vh - top - ch) + "px");
+  } else {
+    const scale = Math.min((vw - pad - gutter * 2) / W, (vh - pad) / H);
+    cw = Math.round(W * scale); ch = Math.round(H * scale);
+  }
+  if (cv.width !== iw) cv.width = iw;
   cv.style.width = cw + "px";
   cv.style.height = ch + "px";
   // A phone held upright (or any tiny window) leaves the canvas ~200px tall: the menu, verdict and
   // end screens would be cut off. Then they cover the whole screen and scroll instead.
-  const small = ch < 400;
+  const small = ch < 400 || upright;
   document.body.classList.toggle("small-screen", small);
   for (const el of [menuEl, hudEl, endEl, verdictEl]) {
     const full = small && el !== hudEl;
@@ -2755,18 +2805,24 @@ function fit() {
     el.style.top = full ? "0px" : `calc(50% - ${ch / 2}px)`;
   }
   if (upright) {
-    // HUD sits in its own strip above the game instead of on top of it
-    hudEl.style.top = safe.t + "px";
-    const hudH = hudEl.classList.contains("hidden") ? 0 : hudEl.offsetHeight;
-    const top = safe.t + Math.max(hudH, 56);
+    hudEl.style.top = safe.t + "px";      // HUD in its own strip above the game
     cv.style.marginTop = top + "px";
-    root.setProperty("--ctl-top", top + ch + 18 + "px");
   } else {
     cv.style.marginTop = "";
   }
-  // portrait rotate hint
+  // Upright: restart + sound go in the middle of the controller panel; otherwise back where they were.
+  const mid = document.getElementById("tc-mid"), rs = document.getElementById("tc-restart");
+  const mute = document.getElementById("btn-mute");
+  if (mid && rs && mute) {
+    if (upright) { if (rs.parentNode !== mid) mid.append(rs, mute); }
+    else if (rs.parentNode === mid) {
+      document.querySelector(".tc-actions").prepend(rs);
+      document.getElementById("topbar").prepend(mute);
+    }
+  }
+  // the zoomed view replaces the old "rotate your phone" nag
   const rot = document.getElementById("rotate-hint");
-  if (rot) rot.classList.toggle("show", upright);
+  if (rot) rot.classList.remove("show");
 }
 // env(safe-area-inset-*) read through a probe element (0 on phones without a notch)
 let safeProbe = null;

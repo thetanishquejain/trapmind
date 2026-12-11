@@ -545,22 +545,34 @@ body.tc-side #topbar { top: max(8px, env(safe-area-inset-top)); right: 0; width:
 body.tc-side .ic-btn { width: 38px; height: 38px; }
 body.tc-side .hud-right { margin-right: 0; }
 
-/* ---- held upright: game full width at the top, HUD above it, big buttons just below it */
+/* ---- held upright: HUD strip on top, zoomed game in the middle, a controller panel at the bottom */
 body.tc-portrait #stage { align-items: flex-start; }
-body.tc-portrait #hud { padding: 6px 8px; }
-body.tc-portrait #hud { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+body.tc-portrait canvas#game { box-shadow: 0 3px 0 #fff3dc, 0 -3px 0 #fff3dc; }
+body.tc-portrait #hud { display: flex; justify-content: space-between; align-items: center; gap: 4px; padding: 6px 8px; }
 body.tc-portrait .hud-right { margin-right: 0; flex-wrap: nowrap; gap: 4px; }
 body.tc-portrait .hud-left { flex-wrap: nowrap; gap: 4px; }
 body.tc-portrait .hud-chip { font-size: 10px; padding: 4px 6px; }
 body.tc-portrait .hud-chip.room b { font-size: 10px; }
-body.tc-portrait #topbar { top: calc(var(--ctl-top) + min(104px, 26vw) + 22px); right: auto; left: 50%; transform: translateX(-50%); gap: 12px; }
-body.tc-portrait .ic-btn { width: 44px; height: 44px; }
-body.tc-portrait #touch-controls { padding: 0; }
-body.tc-portrait .tc-group { position: fixed; top: var(--ctl-top); align-items: center; }
-body.tc-portrait .tc-move { left: max(14px, env(safe-area-inset-left)); gap: 12px; }
-body.tc-portrait .tc-actions { right: max(14px, env(safe-area-inset-right)); gap: 14px; }
+body.tc-portrait #topbar { display: none; }
+body.tc-portrait #touch-controls {
+  top: auto; height: var(--ctl-h); box-sizing: border-box;
+  align-items: center; justify-content: space-between; gap: 10px;
+  padding: 0 max(16px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(16px, env(safe-area-inset-left));
+  background: linear-gradient(#1c1420, #120c14);
+  border-top: 3px solid #fff3dc;
+  box-shadow: 0 -3px 0 #120c14;
+}
+body.tc-portrait .tc-group { position: static; align-items: center; }
+body.tc-portrait .tc-move { gap: 10px; }
 body.tc-portrait .tc-btn { opacity: 1; }
-body.tc-portrait .tc-move .tc-btn { width: min(88px, 22vw); height: min(88px, 22vw); }
-body.tc-portrait .tc-jump { width: min(104px, 26vw); height: min(104px, 26vw); }
-body.tc-portrait #tc-restart { position: static; width: 44px; height: 44px; opacity: 0.85; }
-body.tc-portrait #rotate-hint { top: calc(var(--ctl-top) + min(104px, 26vw) + 84px); bottom: auto; }
+body.tc-portrait .tc-move .tc-btn { width: min(80px, 20vw); height: min(92px, 23vw); }
+body.tc-portrait .tc-jump {
+  width: min(100px, 25vw); height: min(100px, 25vw); border-radius: 50%;
+  background: #ffcc33; color: #120c14; border-color: #120c14; box-shadow: 0 0 0 3px #fff3dc, 4px 6px 0 3px #000;
+}
+body.tc-portrait .tc-jump.held, body.tc-portrait .tc-jump:active { background: #fff3dc; }
+body.tc-portrait .tc-mid { display: flex; flex-direction: column; align-items: center; gap: 12px; pointer-events: none; }
+body.tc-portrait .tc-mid > * { pointer-events: auto; }
+body.tc-portrait #tc-restart, body.tc-portrait .tc-mid .ic-btn { position: static; width: 44px; height: 44px; opacity: 0.9; }
+body.tc-portrait #rotate-hint { display: none !important; }
+.tc-mid:empty { display: none; }
