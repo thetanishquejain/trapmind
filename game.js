@@ -108,11 +108,79 @@ const AudioFX = (() => {
     src.connect(f).connect(g).connect(a.destination);
     src.start();
   }
+  // ---- background music: a small dungeon chiptune loop (A minor: Am F Dm E), built live with WebAudio.
+  // 8 bars: the first 4 are bass + arpeggio + drums, the last 4 add a lead melody. No audio files.
+  const BPM = 112, STEP = 60 / BPM / 4;                // one 16th note
+  const BASS = [45, 41, 38, 40];                        // A2 F2 D2 E2, one per bar
+  const ARP = [[57, 60, 64], [57, 60, 65], [62, 65, 69], [64, 68, 71]];
+  const LEAD = [                                        // 8th notes, 0 = rest
+    [76, 0, 81, 0, 79, 76, 0, 72], [72, 0, 69, 0, 72, 74, 76, 0],
+    [77, 0, 76, 74, 0, 69, 0, 74], [71, 0, 68, 0, 64, 0, 0, 0],
+  ];
+  const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  let musicBus = null, musicOn = false, nextT = 0, step = 0, timer = null;
+  function note(t, m, dur, type, vol, cutoff) {
+    const a = ac, o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(hz(m), t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let out = g;
+    if (cutoff) { const f = a.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = cutoff; g.connect(f); out = f; }
+    o.connect(g); out.connect(musicBus);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  function drum(t, kind) {
+    const a = ac;
+    if (kind === "kick") {
+      const o = a.createOscillator(), g = a.createGain();
+      o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.12);
+      g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.connect(g).connect(musicBus); o.start(t); o.stop(t + 0.18);
+      return;
+    }
+    const len = Math.floor(a.sampleRate * (kind === "hat" ? 0.03 : 0.12));
+    const buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const s = a.createBufferSource(); s.buffer = buf;
+    const f = a.createBiquadFilter(); f.type = kind === "hat" ? "highpass" : "bandpass"; f.frequency.value = kind === "hat" ? 7000 : 1800;
+    const g = a.createGain(); g.gain.value = kind === "hat" ? 0.08 : 0.22;
+    s.connect(f).connect(g).connect(musicBus); s.start(t);
+  }
+  function playStep(t, i) {
+    const bar = Math.floor(i / 16) % 8, chord = bar % 4, s = i % 16;
+    if (s % 2 === 0) note(t, BASS[chord] + (s % 4 === 2 ? 12 : 0), STEP * 1.8, "triangle", 0.32);
+    note(t, ARP[chord][[0, 1, 2, 1][s % 4]] + (s >= 8 && s % 4 === 3 ? 12 : 0), STEP * 0.9, "square", 0.05, 2200);
+    if (s % 8 === 0) drum(t, "kick");
+    if (s % 8 === 4) drum(t, "snare");
+    if (s % 2 === 0) drum(t, "hat");
+    if (bar >= 4 && s % 2 === 0) { const m = LEAD[chord][s / 2]; if (m) note(t, m, STEP * 2.6, "square", 0.075, 3200); }
+  }
+  function tick() {
+    if (!ac || !musicOn) return;
+    if (nextT < ac.currentTime - 0.1) nextT = ac.currentTime + 0.02;   // tab was asleep: don't play a burst
+    while (nextT < ac.currentTime + 0.15) { playStep(nextT, step); nextT += STEP; step = (step + 1) % 128; }
+  }
+  function music(on) {
+    musicOn = on && !muted;
+    if (!musicOn) { clearInterval(timer); timer = null; if (musicBus) musicBus.gain.setTargetAtTime(0, ac.currentTime, 0.05); return; }
+    const a = ensure();
+    if (!musicBus) { musicBus = a.createGain(); musicBus.connect(a.destination); }
+    musicBus.gain.cancelScheduledValues(a.currentTime);
+    musicBus.gain.setTargetAtTime(0.42, a.currentTime, 0.3);
+    if (!timer) { nextT = a.currentTime + 0.05; timer = setInterval(tick, 25); }
+  }
+  // duck the music for a moment (deaths) so the sound effect lands
+  function duck() { if (musicBus && musicOn) { const t = ac.currentTime; musicBus.gain.cancelScheduledValues(t); musicBus.gain.setTargetAtTime(0.1, t, 0.02); musicBus.gain.setTargetAtTime(0.42, t + 0.9, 0.4); } }
+  document.addEventListener("visibilitychange", () => { if (ac) (document.hidden ? ac.suspend() : ac.resume()); });
+  try { muted = localStorage.getItem("trapmind_muted") === "1"; } catch {}
+
   return {
-    init: ensure,
+    init: () => { const a = ensure(); if (!musicOn && !muted) music(true); return a; },
+    music,
     jump: () => tone(330, 0.12, "square", 0.08, 260),
     land: () => noise(0.06, 0.10, 500),
-    death: () => { noise(0.25, 0.3, 700); tone(160, 0.3, "sawtooth", 0.14, -110); },
+    death: () => { duck(); noise(0.25, 0.3, 700); tone(160, 0.3, "sawtooth", 0.14, -110); },
     pop: () => tone(700, 0.07, "square", 0.09, 300),
     rumble: () => noise(0.35, 0.22, 220),
     slam: () => { noise(0.18, 0.3, 350); tone(90, 0.18, "sine", 0.2, -40); },
@@ -124,7 +192,12 @@ const AudioFX = (() => {
     power: () => { [440, 554, 659, 880].forEach((f, i) => setTimeout(() => tone(f, 0.1, "triangle", 0.09), i * 60)); },
     win: () => { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.16, "square", 0.09), i * 90)); },
     laugh: () => { [300, 260, 300, 260, 220].forEach((f, i) => setTimeout(() => tone(f, 0.09, "sawtooth", 0.06), i * 110)); },
-    toggleMute: () => { muted = !muted; return muted; },
+    toggleMute: () => {
+      muted = !muted;
+      try { localStorage.setItem("trapmind_muted", muted ? "1" : "0"); } catch {}
+      music(!muted);
+      return muted;
+    },
     isMuted: () => muted,
   };
 })();
@@ -2638,7 +2711,12 @@ function fit() {
   const vw = window.innerWidth;
   const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
   const pad = IS_TOUCH ? 0 : 36;
-  const scale = Math.min((vw - pad) / W, (vh - pad) / H);
+  // Phone held sideways: keep a bar on each side for the thumb buttons, so they never cover the game.
+  const side = IS_TOUCH && vw > vh;
+  const gutter = side ? Math.round(Math.min(150, Math.max(112, vw * 0.14))) : 0;
+  document.body.classList.toggle("tc-side", side);
+  document.documentElement.style.setProperty("--gutter", gutter + "px");
+  const scale = Math.min((vw - pad - gutter * 2) / W, (vh - pad) / H);
   const cw = Math.round(W * scale), ch = Math.round(H * scale);
   cv.style.width = cw + "px";
   cv.style.height = ch + "px";
