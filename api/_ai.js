@@ -11,7 +11,21 @@
 const gemini = require("./_gemini.js");
 
 const OR_URL = "https://openrouter.ai/api/v1/chat/completions";
-const OR_MODELS = [...new Set([process.env.OPENROUTER_MODEL, "google/gemini-2.5-flash", "openai/gpt-4o-mini"].filter(Boolean))];
+// A gifted or org OpenRouter key often only allows some providers (guardrails / data policy), and
+// a refused model answers 404 in a fraction of a second. So the list spans many providers, starts with
+// OpenRouter's auto-router, and the first model that answers is remembered and tried first next time.
+const OR_MODELS = [...new Set([
+  process.env.OPENROUTER_MODEL,
+  "openrouter/auto",
+  "google/gemini-2.5-flash",
+  "openai/gpt-4o-mini",
+  "anthropic/claude-3.5-haiku",
+  "meta-llama/llama-3.3-70b-instruct",
+  "mistralai/mistral-small-3.2-24b-instruct",
+  "deepseek/deepseek-chat-v3-0324",
+  "qwen/qwen-2.5-72b-instruct",
+].filter(Boolean))];
+let workingModel = null;
 
 const hasOpenRouter = () => !!process.env.OPENROUTER_API_KEY;
 const hasKey = () => hasOpenRouter() || gemini.hasKey();
@@ -35,44 +49,57 @@ const parseJson = (text) => JSON.parse(String(text).replace(/^\s*```(?:json)?\s*
 async function askOpenRouter({ system, user, schema, timeoutMs, temperature = 0.9, maxTokens = 1500 }) {
   const key = process.env.OPENROUTER_API_KEY;
   const deadline = Date.now() + timeoutMs;
-  let lastErr = null;
-  for (const [i, model] of OR_MODELS.entries()) {
-    const left = deadline - Date.now();
-    if (left < 800) break;
-    const budget = i < OR_MODELS.length - 1 ? Math.max(800, Math.round(left * 0.65)) : left;
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), budget);
-    let fatal = null;
-    try {
-      const res = await fetch(OR_URL, {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${key}`, "x-title": "TRAPMIND" },
-        body: JSON.stringify({
-          model,
-          messages: [{ role: "system", content: system }, { role: "user", content: user }],
-          response_format: { type: "json_schema", json_schema: { name: "trapmaster", strict: true, schema: toJsonSchema(schema) } },
-          temperature,
-          max_tokens: maxTokens,
-        }),
-        signal: ctrl.signal,
-      });
-      if (!res.ok) {
-        lastErr = new Error(`OpenRouter HTTP ${res.status} on ${model}: ${(await res.text()).slice(0, 160)}`);
-        if ([401, 402, 403].includes(res.status)) fatal = lastErr;   // bad key / no credit: other models won't help
-        continue;
+  const models = workingModel ? [workingModel, ...OR_MODELS.filter((m) => m !== workingModel)] : OR_MODELS;
+  const jsonSchema = toJsonSchema(schema);
+  const fails = [];
+  for (const model of models) {
+    // Two tries per model: strict JSON schema, then plain JSON mode (not every provider supports schemas).
+    for (const format of ["schema", "json"]) {
+      const left = deadline - Date.now();
+      if (left < 700) throw new Error(`OpenRouter out of time. ${fails.join("; ")}`);
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), left);
+      try {
+        const res = await fetch(OR_URL, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${key}`, "x-title": "TRAPMIND" },
+          body: JSON.stringify({
+            model,
+            messages: [
+              { role: "system", content: format === "json" ? `${system}\n\nAnswer with ONLY a JSON object matching this JSON Schema:\n${JSON.stringify(jsonSchema)}` : system },
+              { role: "user", content: user },
+            ],
+            response_format: format === "schema"
+              ? { type: "json_schema", json_schema: { name: "trapmaster", strict: true, schema: jsonSchema } }
+              : { type: "json_object" },
+            temperature,
+            max_tokens: maxTokens,
+          }),
+          signal: ctrl.signal,
+        });
+        if (!res.ok) {
+          const body = (await res.text()).slice(0, 140).replace(/\s+/g, " ");
+          fails.push(`${model}/${format} ${res.status}: ${body}`);
+          if (res.status === 401 || res.status === 402) throw new Error(`OpenRouter key refused (${res.status}): ${body}`);
+          if (res.status === 400 && format === "schema") continue;   // try plain JSON mode on the same model
+          break;                                                     // 404/403/429/5xx: next model
+        }
+        const data = await res.json();
+        const text = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+        if (!text) { fails.push(`${model}/${format}: empty answer`); break; }
+        let json;
+        try { json = parseJson(text); } catch (e) { fails.push(`${model}/${format}: bad JSON`); continue; }
+        workingModel = model;
+        return { json, model: `openrouter:${data.model || model}` };
+      } catch (err) {
+        if (err.name !== "AbortError") throw err;
+        throw new Error(`OpenRouter ${model} timed out. ${fails.join("; ")}`);
+      } finally {
+        clearTimeout(timer);
       }
-      const data = await res.json();
-      const text = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-      if (!text) { lastErr = new Error(`OpenRouter: empty answer from ${model}`); continue; }
-      return { json: parseJson(text), model: `openrouter:${data.model || model}` };
-    } catch (err) {
-      lastErr = err.name === "AbortError" ? new Error(`${model} timed out`) : err;
-    } finally {
-      clearTimeout(timer);
-      if (fatal) throw fatal;
     }
   }
-  throw lastErr || new Error("no OpenRouter model answered");
+  throw new Error(`no OpenRouter model allowed for this key. ${fails.join("; ")}`);
 }
 
 async function askAI(opts) {
