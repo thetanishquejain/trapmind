@@ -32,6 +32,8 @@
     floor_drop:     { label: "falling floor",  counters: "jumps_late",   beat: "jump early: the floor drops before you reach its edge" },
     block_fall:     { label: "falling block",  counters: "hesitant",     beat: "cross it quickly: the block drops on anyone who lingers" },
     ceiling_spikes: { label: "ceiling spikes", counters: "jump_spammer", beat: "walk through it: the spikes only catch you if you jump" },
+    trapdoor:       { label: "trapdoor",       counters: "rusher",       beat: "jump over it: it opens the instant you step on it" },
+    crumble:        { label: "crumbling floor", counters: "hesitant",    beat: "keep moving: it crumbles under anyone who stands on it" },
   };
   const TYPE_IDS = Object.keys(TRAP_TYPES);
 
@@ -49,11 +51,11 @@
   const g = (x, dir = 1, w = 90) => ({ x, y: 480, w, dir });   // ground slot
   const ROOMS = [
     { id: 1, name: "THE CELL", tagline: "The exit is right there. Obviously.", par: 25,
-      minActive: 1, maxActive: 2,
+      minActive: 2, maxActive: 2,
       slots: { s1: g(190), s2: g(420), s3: { x: 560, y: 270, w: 90, dir: -1 }, s4: { x: 300, y: 270, w: 90, dir: -1 } },
       defaultLayout: { s1: "floor_drop", s2: "none", s3: "spikes_pop", s4: "none" } },
     { id: 2, name: "THE SPRING PIT", tagline: "Bounce or bleed.", par: 20,
-      minActive: 1, maxActive: 2,
+      minActive: 2, maxActive: 2,
       slots: { s1: g(150), s2: { x: 540, y: 380, w: 90, dir: 1 }, s3: { x: 760, y: 380, w: 80, dir: 1 } },
       defaultLayout: { s1: "spikes_pop", s2: "floor_drop", s3: "none" } },
     { id: 3, name: "THE CLOCKWORK", tagline: "Everything here moves. Except you, apparently.", par: 30,
@@ -61,11 +63,11 @@
       slots: { s1: g(170), s2: g(560), s3: g(690), s4: { x: 300, y: 270, w: 90, dir: -1 } },
       defaultLayout: { s1: "block_fall", s2: "spikes_pop", s3: "none", s4: "ceiling_spikes" } },
     { id: 4, name: "THE TOWER", tagline: "Up is the only way out. Down is the fast way.", par: 40,
-      minActive: 2, maxActive: 3,
+      minActive: 3, maxActive: 3,
       slots: { s1: g(260), s2: { x: 470, y: 340, w: 90, dir: -1 }, s3: { x: 560, y: 190, w: 90, dir: 1 }, s4: { x: 740, y: 190, w: 90, dir: 1 } },
       defaultLayout: { s1: "floor_drop", s2: "ceiling_spikes", s3: "spikes_pop", s4: "none" } },
     { id: 5, name: "THE MIRROR LAB", tagline: "Left is right. Right is wrong.", par: 40,
-      minActive: 2, maxActive: 3,
+      minActive: 3, maxActive: 3,
       slots: { s1: g(200), s2: g(560), s3: { x: 620, y: 260, w: 90, dir: -1 }, s4: { x: 250, y: 260, w: 90, dir: -1 } },
       defaultLayout: { s1: "spikes_pop", s2: "floor_drop", s3: "block_fall", s4: "none" } },
     { id: 6, name: "THE WARDEN'S ROOM", tagline: "The Warden's door does not like visitors.", par: 45,
@@ -83,9 +85,9 @@
   // rebuilds   = how many times the Trap Master may rebuild a room before it wins
   // extraTraps = extra active traps the Trap Master may add (still capped by the room's slots)
   const DIFFICULTY = {
-    easy:   { id: "easy",   label: "EASY",   hazard: 0.8,  react: 1.6, rebuilds: 4, extraTraps: 0, scoreMult: 0.75, blurb: "Slower traps. 4 rebuilds." },
-    normal: { id: "normal", label: "NORMAL", hazard: 1.0,  react: 1.0, rebuilds: 3, extraTraps: 0, scoreMult: 1.0,  blurb: "The intended suffering." },
-    hard:   { id: "hard",   label: "HARD",   hazard: 1.25, react: 0.7, rebuilds: 2, extraTraps: 1, scoreMult: 1.6,  blurb: "Faster, more traps. 2 rebuilds." },
+    easy:   { id: "easy",   label: "EASY",   hazard: 0.95, react: 1.25, rebuilds: 4, extraTraps: 0, scoreMult: 0.75, blurb: "Still mean. Just slower. 4 rebuilds." },
+    normal: { id: "normal", label: "NORMAL", hazard: 1.2,  react: 0.85, rebuilds: 3, extraTraps: 1, scoreMult: 1.0,  blurb: "The intended suffering." },
+    hard:   { id: "hard",   label: "HARD",   hazard: 1.45, react: 0.65, rebuilds: 2, extraTraps: 2, scoreMult: 1.6,  blurb: "Every slot armed. 2 rebuilds. Good luck." },
   };
   const difficultyById = (id) => DIFFICULTY[id] || DIFFICULTY.normal;
 
@@ -138,6 +140,9 @@
   }
 
   const counterOf = (habit) => TYPE_IDS.find((t) => TRAP_TYPES[t].counters === habit);
+  const countersOf = (habit) => TYPE_IDS.filter((t) => TRAP_TYPES[t].counters === habit);
+  const PLAYABLE_TYPES = TYPE_IDS.filter((t) => t !== "none");
+  const pickOne = (arr, rnd) => arr[Math.floor(rnd() * arr.length)];
   const knownHabits = (habits) => (habits || []).filter((h) => h.score > 0.15).map((h) => h.habit);
 
   function fitToLimits(room, layout, top, diff) {
@@ -193,6 +198,57 @@
     return { layout, mercy, habit: order[0] };
   }
 
+  // RESHUFFLE after EVERY death (the rule-based version; the AI version is checked by the same rules).
+  // death = { slot, cause } where slot is the slot that killed you or "base" (a fixed room trick).
+  // 1. The trap that just killed you turns into something else: you learned it, so it's gone.
+  // 2. Another trap moves to a slot you haven't seen trapped yet.
+  // 3. Every 2nd death in the room, one more trap (up to the room's max).
+  // 4. Mercy still clears a slot that killed you MERCY_DEATHS+ times. Always changes something.
+  function reshuffle(roomId, current, death = {}, deathsBySlot = {}, habits = [], diff = "normal", deathsInRoom = 1, rnd = Math.random) {
+    const room = roomById(roomId);
+    const slots = slotIds(room);
+    const layout = { ...current };
+    const mercy = [];
+    for (const s of slots) {
+      if ((deathsBySlot[s] || 0) >= MERCY_DEATHS && layout[s] !== "none") { layout[s] = "none"; mercy.push(s); }
+    }
+    const order = knownHabits(habits);
+    const habit = order[0] || "rusher";
+    const favs = countersOf(habit);
+    const max = maxActiveFor(room, diff);
+    const free = (s) => !mercy.includes(s);
+
+    // 1. the killer changes shape
+    if (death.slot && slots.includes(death.slot) && layout[death.slot] !== "none" && free(death.slot)) {
+      const was = layout[death.slot];
+      const options = PLAYABLE_TYPES.filter((t) => t !== was);
+      const fav = favs.filter((t) => t !== was);
+      layout[death.slot] = fav.length && rnd() < 0.6 ? pickOne(fav, rnd) : pickOne(options, rnd);
+    }
+    // 2. another trap relocates
+    const movable = slots.filter((s) => layout[s] !== "none" && s !== death.slot && free(s));
+    const empty = slots.filter((s) => layout[s] === "none" && free(s));
+    if (movable.length && empty.length) {
+      const from = pickOne(movable, rnd), to = pickOne(empty, rnd);
+      layout[to] = rnd() < 0.5 ? layout[from] : pickOne(favs.length ? favs : PLAYABLE_TYPES, rnd);
+      layout[from] = "none";
+    }
+    // 3. escalate
+    if (deathsInRoom % 2 === 0 && activeCount(layout) < max) {
+      const spots = slots.filter((s) => layout[s] === "none" && free(s));
+      if (spots.length) layout[pickOne(spots, rnd)] = pickOne(favs.length ? favs : PLAYABLE_TYPES, rnd);
+    }
+    fitToLimits(room, layout, favs[0] || "spikes_pop", diff);
+    // 4. never hand back the same room
+    if (slots.every((s) => layout[s] === current[s])) {
+      const s = slots.find((x) => layout[x] !== "none" && free(x)) || slots.find(free);
+      if (s) layout[s] = pickOne(PLAYABLE_TYPES.filter((t) => t !== layout[s]), rnd);
+      fitToLimits(room, layout, favs[0] || "spikes_pop", diff);
+    }
+    const moved = slots.filter((s) => layout[s] !== current[s]).length;
+    return { layout, mercy, habit, moved };
+  }
+
   // ARM a room on entry: start from the hand-made layout and plant the counter to the habit the
   // player showed in the previous room. No habit data yet -> the hand-made layout as is.
   function armRoom(roomId, habits, diff = "normal") {
@@ -233,6 +289,6 @@
     TRAP_TYPES, TYPE_IDS, HABITS, ROOMS, DIFFICULTY, SCORE,
     LIVES_PER_ROOM, MERCY_DEATHS,
     roomById, slotIds, activeCount, maxActiveFor, difficultyById,
-    validateLayout, detectHabits, planFallback, armRoom, counterOf, roomScore,
+    validateLayout, detectHabits, planFallback, armRoom, reshuffle, counterOf, countersOf, roomScore,
   };
 });

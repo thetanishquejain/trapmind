@@ -142,7 +142,7 @@ function call(body) {
     const v = api.validate({ mode: "rebuild", room: 1, layout: def, telemetry: tele("rusher") });
     assert.strictEqual(api.checkPlan(v, { layout: def }), null, "unchanged layout accepted");
     assert.strictEqual(api.checkPlan(v, { layout: { s1: "spikes_pop", s2: "spikes_pop", s3: "spikes_pop", s4: "spikes_pop" } }), null);
-    const ok = api.checkPlan(v, { layout: { s1: "spikes_pop", s2: "none", s3: "floor_drop", s4: "none" } }, ["s3"]);
+    const ok = api.checkPlan(v, { layout: { s1: "spikes_pop", s2: "trapdoor", s3: "floor_drop", s4: "none" } }, ["s3"]);
     assert.ok(ok && ok.s3 === "none");
   });
 
@@ -198,6 +198,58 @@ function call(body) {
     } finally {
       global.fetch = realFetch;
       delete process.env.GEMINI_API_KEY;
+    }
+  });
+
+  await test("reshuffle after every death: valid, always different, and the killer trap changes", () => {
+    for (const room of R.ROOMS) for (const d of DIFFS) {
+      let lay = R.armRoom(room.id, [], d).layout;
+      const slots = R.slotIds(room);
+      for (let k = 1; k <= 15; k++) {
+        const killer = slots.find((s) => lay[s] !== "none");
+        const r = R.reshuffle(room.id, lay, { slot: killer, cause: lay[killer] }, {}, R.detectHabits(HABIT_STATS.hesitant), d, k);
+        assert.ok(R.validateLayout(room.id, r.layout, d).ok, room.name + "/" + d + ": " + JSON.stringify(r.layout));
+        assert.ok(slots.some((s) => r.layout[s] !== lay[s]), room.name + " unchanged");
+        assert.notStrictEqual(r.layout[killer], lay[killer], room.name + ": killer trap stayed");
+        lay = r.layout;
+      }
+    }
+  });
+
+  await test("reshuffle escalates: more deaths means more traps (up to the room max)", () => {
+    const room = R.ROOMS[5];
+    let lay = { s1: "floor_drop", s2: "none", s3: "spikes_pop", s4: "none" };
+    for (let k = 1; k <= 6; k++) lay = R.reshuffle(6, lay, { slot: "base" }, {}, [], "hard", k).layout;
+    assert.strictEqual(R.activeCount(lay), R.maxActiveFor(room, "hard"));
+  });
+
+  await test("API react mode: rule reshuffle without a key, AI layout + brutal roasts with Gemini", async () => {
+    delete process.env.GEMINI_API_KEY;
+    const body = { mode: "react", room: 1, layout: R.ROOMS[0].defaultLayout, telemetry: tele("rusher", { s1: 1 }), death: { slot: "s1", cause: "floor_drop", alive: 2.3, inRoom: 1 } };
+    const r1 = await call(body);
+    assert.strictEqual(r1.body.ai, false);
+    assert.ok(R.validateLayout(1, r1.body.layout).ok);
+    assert.notStrictEqual(r1.body.layout.s1, "floor_drop");
+    process.env.GEMINI_API_KEY = "test-key-not-real";
+    const realFetch = global.fetch;
+    let prompt = "";
+    const answer = { layout: { s1: "trapdoor", s2: "spikes_pop", s3: "none", s4: "none" }, roasts: ["You call that running?", "Floor: 1, you: 0.", "Again? Really?"] };
+    global.fetch = async (url, opts) => { prompt = JSON.parse(opts.body).contents[0].parts[0].text;
+      return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(answer) }] } }] }), text: async () => "" }; };
+    try {
+      const r2 = await call(body);
+      assert.strictEqual(r2.body.ai, true);
+      assert.deepStrictEqual(r2.body.layout, answer.layout);
+      assert.strictEqual(r2.body.roasts.length, 3);
+      assert.ok(prompt.includes("Last death: killed by floor_drop at slot s1"), "death not in prompt");
+      assert.ok(/BRUTAL/i.test(api.SYSTEM_PROMPT) && /self-harm/.test(api.SYSTEM_PROMPT));
+    } finally { global.fetch = realFetch; delete process.env.GEMINI_API_KEY; }
+  });
+
+  await test("brutal roasts fill every placeholder, including run and room death counts", () => {
+    for (let i = 0; i < 200; i++) {
+      const r = Roasts.pick({ cause: ["trapdoor", "crumble", "pit", "laser"][i % 4], count: 1 + (i % 5), alive: 0.4 + (i % 3), nearDoor: i % 7 === 0, room: "THE CELL", deathsInRoom: 1 + (i % 9), total: 20 + i });
+      assert.ok(!/[{}]/.test(r.text), r.text);
     }
   });
 

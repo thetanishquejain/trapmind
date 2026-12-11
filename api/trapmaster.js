@@ -10,6 +10,8 @@
  *   mode "rebuild"  you lost all 3 lives: new trap layout aimed at your habits + taunt + reason
  *   mode "arm"      you cleared a room: plan the NEXT room around your habits + an intro line
  *   mode "roasts"   you died in a room: 6 short roasts written about how YOU die
+ *   mode "react"    you just died: move the traps for your NEXT life + 3 brutal roasts (runs every death;
+ *                   the game applies the plan on your next death, so you never wait for the AI)
  *
  * The API key only ever lives on the server (env var GEMINI_API_KEY).
  */
@@ -18,7 +20,7 @@ const { buildTags, retrieve } = require("./_trapnotes.js");
 const { askGemini, hasKey } = require("./_gemini.js");
 
 const PLAYABLE = Rules.TYPE_IDS;
-const MODES = ["rebuild", "arm", "roasts"];
+const MODES = ["rebuild", "arm", "roasts", "react"];
 
 const SYSTEM_PROMPT = `You are the Trap Master, the smug AI warden of TRAPMIND, a rage-bait trap platformer.
 A prisoner escapes your dungeon room by room. Each room has hand-made fixed tricks plus TRAP SLOTS (s1, s2, ...):
@@ -29,7 +31,9 @@ Always:
 - Use only the trap types listed. Respect the min/max number of active traps you are given.
 - Any slot listed under "mercy" must be "none" (it killed the player too often; a stuck player quits).
 - Ground every taunt in the data: mention a habit, a trap or a death the data actually shows.
-- Family friendly: no swearing, no slurs, nothing about real people. Short and punchy.
+- Roasts and taunts are BRUTAL: savage, cocky, personal about how this prisoner plays (their deaths, timing,
+  habits, stats). Punch hard at their gameplay skill. Never: swearing, slurs, insults about appearance, body,
+  identity, family or real people, or anything about self-harm. Short and punchy.
 - Never invent facts that are not in the data or notes.`;
 
 const MODE_PROMPTS = {
@@ -40,9 +44,14 @@ const MODE_PROMPTS = {
   arm: `The prisoner just cleared the previous room. Arm the NEXT room's trap slots before they walk in.
 - Start from the room's default layout and plant traps that counter the habit they showed.
 - line: one in-character greeting for the new room, max 16 words, that hints which habit you are targeting.`,
-  roasts: `The prisoner keeps dying in this room. Write 6 different death roasts for them.
-- Each roast: max 12 words, in character, about how THIS player dies (habits, causes of death, the room).
+  roasts: `The prisoner keeps dying in this room. Write 6 different brutal death roasts for them.
+- Each roast: max 14 words, in character, savage, about how THIS player dies (habits, causes of death, death count, the room).
 - Vary them. No numbers you weren't given.`,
+  react: `The prisoner JUST died (see "Last death"). Before they respawn, move your traps for their next life.
+- The trap that just killed them must change: they learned it, so replace it with a different trap or move it.
+- Move at least one other trap to a slot where they have not seen a trap yet. Counter their strongest habit.
+- If they have died 2+ times here, use as many traps as you are allowed.
+- roasts: 3 different BRUTAL roasts about this exact death and their record (max 14 words each).`,
 };
 
 const STR = { type: "STRING" };
@@ -53,6 +62,7 @@ function layoutSchema(room) {
 function schemaFor(mode, room) {
   if (mode === "rebuild") return { type: "OBJECT", properties: { layout: layoutSchema(room), taunt: STR, reason: STR }, required: ["layout", "taunt", "reason"] };
   if (mode === "arm") return { type: "OBJECT", properties: { layout: layoutSchema(room), line: STR }, required: ["layout", "line"] };
+  if (mode === "react") return { type: "OBJECT", properties: { layout: layoutSchema(room), roasts: { type: "ARRAY", items: STR } }, required: ["layout", "roasts"] };
   return { type: "OBJECT", properties: { roasts: { type: "ARRAY", items: STR } }, required: ["roasts"] };
 }
 
@@ -67,7 +77,7 @@ function validate(body) {
   if (!room) return { error: "Invalid room" };
   const diff = Rules.DIFFICULTY[body.diff] ? body.diff : "normal";
   let layout = null;
-  if (mode === "rebuild") {
+  if (mode === "rebuild" || mode === "react") {
     const cur = Rules.validateLayout(room.id, body.layout, diff);
     if (!cur.ok) return { error: "Invalid layout" };
     layout = cur.layout;
@@ -83,6 +93,12 @@ function validate(body) {
   return {
     mode, room: room.id, roomDef: room, diff, layout,
     rebuilds: Math.round(num(body.rebuilds, 10)),
+    death: mode === "react" ? {
+      slot: [...Rules.slotIds(room), "base"].includes(body.death && body.death.slot) ? body.death.slot : "base",
+      cause: body.death && /^[a-z_]{2,20}$/.test(body.death.cause) ? body.death.cause : "trap",
+      alive: Math.round(num(body.death && body.death.alive, 600) * 10) / 10,
+      inRoom: Math.round(num(body.death && body.death.inRoom, 999)),
+    } : null,
     telemetry: {
       stats: {
         avgSpeed: num(st.avgSpeed, 2000), moveRatio: num(st.moveRatio, 1), jumpsPerSec: num(st.jumpsPerSec, 50),
@@ -112,6 +128,11 @@ function buildUserPrompt(v, habits, mercy, notes) {
     lines.push(`Current layout: ${JSON.stringify(v.layout)}`);
     lines.push(`Mercy slots (must be "none"): ${mercy.length ? mercy.join(", ") : "none"}`);
   }
+  if (v.mode === "react") {
+    lines.push(`Current layout: ${JSON.stringify(v.layout)}`);
+    lines.push(`Last death: killed by ${v.death.cause} at slot ${v.death.slot} after ${v.death.alive}s alive. Deaths in this room: ${v.death.inRoom}.`);
+    lines.push(`Mercy slots (must be "none"): ${mercy.length ? mercy.join(", ") : "none"}`);
+  }
   if (v.mode === "arm") lines.push(`Default layout: ${JSON.stringify(v.roomDef.defaultLayout)} (telemetry below is from the PREVIOUS room)`);
   lines.push(`Deaths by slot ("base" = fixed room tricks): ${JSON.stringify(v.telemetry.deathsBySlot)} (total ${v.telemetry.deaths})`);
   lines.push(`Causes of death: ${JSON.stringify(v.telemetry.causes)}`);
@@ -128,7 +149,7 @@ function checkPlan(v, plan, mercy = []) {
   for (const s of mercy) layout[s] = "none";
   const res = Rules.validateLayout(v.room, layout, v.diff);
   if (!res.ok) return null;
-  if (v.mode === "rebuild" && Rules.slotIds(v.roomDef).every((s) => res.layout[s] === v.layout[s])) return null; // must change
+  if ((v.mode === "rebuild" || v.mode === "react") && Rules.slotIds(v.roomDef).every((s) => res.layout[s] === v.layout[s])) return null; // must change
   return res.layout;
 }
 
@@ -143,7 +164,7 @@ module.exports = async function handler(req, res) {
   if (v.error) return res.status(400).json({ error: v.error });
 
   const habits = Rules.detectHabits(v.telemetry.stats);
-  const mercy = v.mode === "rebuild"
+  const mercy = (v.mode === "rebuild" || v.mode === "react")
     ? Rules.planFallback(v.room, v.layout, v.telemetry.deathsBySlot, habits, v.diff).mercy : [];
   const notes = retrieve(buildTags(v, habits, mercy));
   const sources = notes.map((n) => n.title);
@@ -151,6 +172,10 @@ module.exports = async function handler(req, res) {
   // The rule-based answer for each mode (no key, AI error, or AI broke a rule).
   const ruleAnswer = () => {
     if (v.mode === "roasts") return { roasts: [], ai: false };
+    if (v.mode === "react") {
+      const r = Rules.reshuffle(v.room, v.layout, v.death, v.telemetry.deathsBySlot, habits, v.diff, v.death.inRoom);
+      return { layout: r.layout, roasts: [], habits, sources, ai: false };
+    }
     const top = (habits.find((h) => h.score > 0.15) || {}).habit;
     const note = notes.find((n) => top && n.tags.includes(top)) || notes[0];
     if (v.mode === "arm") {
@@ -174,7 +199,7 @@ module.exports = async function handler(req, res) {
       system: SYSTEM_PROMPT,
       user: buildUserPrompt(v, habits, mercy, notes),
       schema: schemaFor(v.mode, v.roomDef),
-      timeoutMs: v.mode === "arm" ? 3500 : 9000,
+      timeoutMs: v.mode === "arm" ? 3500 : v.mode === "react" ? 6000 : 9000,
     });
     if (v.mode === "roasts") {
       const roasts = (Array.isArray(plan.roasts) ? plan.roasts : []).map((r) => clip(r, 90)).filter(Boolean).slice(0, 8);
@@ -184,6 +209,10 @@ module.exports = async function handler(req, res) {
     const layout = checkPlan(v, plan, mercy);
     if (!layout) throw new Error(`layout broke the rules: ${JSON.stringify(plan && plan.layout)}`);
     if (v.mode === "arm") return res.status(200).json({ layout, line: clip(plan.line, 140), habits, sources, ai: true, model });
+    if (v.mode === "react") {
+      const roasts = (Array.isArray(plan.roasts) ? plan.roasts : []).map((r) => clip(r, 100)).filter(Boolean).slice(0, 4);
+      return res.status(200).json({ layout, roasts, habits, sources, ai: true, model });
+    }
     return res.status(200).json({ layout, taunt: clip(plan.taunt, 160), reason: clip(plan.reason, 220), habits, sources, ai: true, model });
   } catch (err) {
     console.error(`Trap Master (${v.mode}) fallback:`, err.message);

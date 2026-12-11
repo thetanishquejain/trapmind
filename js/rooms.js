@@ -152,6 +152,12 @@ function buildSlot(type, slot, D, ceil = 30) {
       traps = [new FallBlock(R(x + (w - 64) / 2, top, 64, 42), R(x + 6, y - 120, w - 12, 120), { shakeTime: 0.35 * D.react, floorY: y })];
       break;
     }
+    case "trapdoor":   // opens the moment you are over it: only a jump clears it
+      traps = [new CollapseFloor(floor, R(x + 6, y - 90, w - 12, 90), { shakeTime: 0.02 })];
+      break;
+    case "crumble":    // holds you for a moment, then goes: keep moving
+      traps = [new CrumblePlatform(floor, { delay: 0.28 * D.react })];
+      break;
     case "ceiling_spikes": {
       const sy = Math.max(ceil + 2, y - 150);
       traps = [new PopSpikes(x, sy, w, R(x, y - 130, w, 60), { dir: "down", size: 44 })];
@@ -159,7 +165,7 @@ function buildSlot(type, slot, D, ceil = 30) {
     }
   }
   traps.forEach((t) => { t.cause = type; t.slot = slot; });
-  return { solids: type === "floor_drop" ? [] : [floor], traps };
+  return { solids: ["floor_drop", "trapdoor", "crumble"].includes(type) ? [] : [floor], traps };
 }
 
 // ------------------------------------------------------------ the rooms

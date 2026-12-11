@@ -1394,6 +1394,8 @@ const Game = {
   intro: null,            // room title card
   tally: null,            // room-clear score card
   nextPlan: null,         // the AI's plan for the next room (arrives during the tally)
+  aiNext: null,           // the AI's plan for the NEXT death: { layout, basedOn }
+  moved: null,            // "traps moved" banner after a respawn: { n, ai, t }
   lastTelemetry: null,
 
   get roomDef() { return TrapRules.ROOMS[this.levelIndex]; },
@@ -1424,7 +1426,8 @@ const Game = {
     this.powerGot = new Set();
     this.shield = false;
     this.lantern = false;
-    this.roastsAsked = false;
+    this.aiNext = null;
+    this.moved = null;
     this.roast = null;
     this.tally = null;
     Roasts.clearAiPack();
@@ -1505,10 +1508,37 @@ const Game = {
     // The roast.
     const door = this.level.door.pos;
     const nearDoor = Math.hypot(x - (door.x + 19), y - (door.y + 32)) < 170;
-    const r = Roasts.pick({ cause, count: hit ? hit.causeCount : 1, alive: this.lifeT, nearDoor, room: this.roomDef.name, deathsInRoom: this.roomDeaths });
+    const r = Roasts.pick({ cause, count: hit ? hit.causeCount : 1, alive: this.lifeT, nearDoor, room: this.roomDef.name, deathsInRoom: this.roomDeaths, total: this.run.deaths });
     this.say(r.text, r.ai);
-    // After the first death in a room, ask the AI for roasts written about this player.
-    if (!this.roastsAsked) { this.roastsAsked = true; TrapMasterClient.roasts(this.roomDef.id, Telemetry.summary(), this.diffId); }
+    if (this.lives > 0) this.reshuffleTraps(hit, cause);
+  },
+
+  // Every death the Trap Master moves the traps. It uses the AI's plan (made after the previous death)
+  // when there is one for exactly this layout; otherwise the rule-based reshuffle. Then it asks the AI to
+  // plan the next one, so the player never waits.
+  reshuffleTraps(hit, cause) {
+    const def = this.roomDef;
+    const before = { ...this.layout };
+    const same = (a, b) => a && b && Object.keys(def.slots).every((k) => a[k] === b[k]);
+    let next = null, ai = false;
+    if (this.aiNext && same(this.aiNext.basedOn, before) && !same(this.aiNext.layout, before)
+        && TrapRules.validateLayout(def.id, this.aiNext.layout, this.diffId).ok) {
+      next = this.aiNext.layout; ai = true;
+    }
+    this.aiNext = null;
+    const tele = Telemetry.summary();
+    const death = { slot: hit ? hit.slot : "base", cause, alive: Math.round(this.lifeT * 10) / 10, inRoom: this.roomDeaths };
+    if (!next) {
+      next = TrapRules.reshuffle(def.id, before, death, tele.deathsBySlot, TrapRules.detectHabits(tele.stats), this.diffId, this.roomDeaths).layout;
+    }
+    this.layout = { ...next };
+    const n = Object.keys(def.slots).filter((k) => before[k] !== this.layout[k]).length;
+    this.moved = { n, ai, t: -0.7 };
+    const basedOn = { ...this.layout };
+    const roomAtAsk = def.id;
+    TrapMasterClient.react(def.id, basedOn, tele, this.diffId, death).then((r) => {
+      if (r && r.layout && this.roomDef.id === roomAtAsk && same(this.layout, basedOn)) this.aiNext = { layout: r.layout, basedOn };
+    });
   },
 
   say(text, ai) { this.roast = { text, ai, t: 0 }; },
@@ -1591,6 +1621,7 @@ const Game = {
     updateParticles(dt);
     if (this.roast) this.roast.t += dt;
     if (this.intro) { this.intro.t += dt; if (this.intro.t > 3.2) this.intro = null; }
+    if (this.moved) { this.moved.t += dt; if (this.moved.t > 2) this.moved = null; }
 
     if (this.wipeDir !== 0) {
       this.wipe += this.wipeDir * dt * 3;
@@ -1723,7 +1754,9 @@ const Game = {
     }
 
     if (p.y > H + 40) {
-      this.die(p.x + p.w / 2, H, true, "pit");
+      const sl = Telemetry.slotAt(p.x + p.w / 2, 470);
+      const ty = sl && this.layout[sl];
+      this.die(p.x + p.w / 2, 470, true, ["floor_drop", "trapdoor", "crumble"].includes(ty) ? ty : "pit");
       return;
     }
 
@@ -1791,6 +1824,7 @@ const Game = {
 
       if ((this.state === "win" || this.state === "betweenLevels") && this.tally) this.drawTally();
       if (this.intro && this.state === "play") this.drawIntro();
+      if (this.moved && this.moved.t > 0 && this.state === "play") this.drawMoved();
       if (this.roast && this.roast.t < 3.6) this.drawRoast();
     }
     ctx.restore();
@@ -1830,6 +1864,26 @@ const Game = {
       ctx.font = `800 10px ${FONT}`;
       ctx.fillStyle = "#7ee6ff";
       ctx.fillText("AI", x + w - 26, y + 16);
+    }
+    ctx.restore();
+  },
+
+  drawMoved() {
+    const m = this.moved;
+    const a = clamp(Math.min(m.t * 5, (2 - m.t) * 3), 0, 1);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = "center";
+    ctx.font = `900 22px ${FONT}`;
+    ctx.shadowColor = "rgba(0,0,0,0.9)";
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = theme.danger;
+    const what = m.n === 1 ? "1 TRAP" : `${m.n} TRAPS`;
+    ctx.fillText(`⚠ I MOVED ${what}. GOOD LUCK.`, W / 2 + Math.sin(this.time * 40) * (1 - a) * 4, H - 82);
+    if (m.ai) {
+      ctx.font = `800 11px ${FONT}`;
+      ctx.fillStyle = "#7ee6ff";
+      ctx.fillText("planned by the AI from your last death", W / 2, H - 64);
     }
     ctx.restore();
   },

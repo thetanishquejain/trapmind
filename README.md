@@ -9,7 +9,7 @@ roasts you every time you die, and rebuilds the room when you run out of lives.
 ## How to play
 
 - **Goal:** escape all 6 rooms. Find the real exit. Not every EXIT sign is real.
-- **Lives:** 3 per room. While you have lives the traps stay put, so you can learn the room.
+- **Lives:** 3 per room. **Every time you die, the Trap Master moves the traps**: the one that killed you turns into something else, another one moves, and every second death adds one.
 - **Lose all 3** and the Trap Master rebuilds the room against your habits. Easy gives it 4 rebuilds,
   Normal 3, Hard 2. Lose the last one and it wins.
 - **Score:** clear bonus + speed bonus (under par) + lives left + flawless + soul shards + beaten rebuilds,
@@ -36,7 +36,7 @@ On phones, touch buttons appear automatically (play in landscape).
 | 5 | The Mirror Lab | Pulsing lasers, a portal, a zone that flips your controls, a door that runs away |
 | 6 | The Warden's Room | A turret, two pendulums, an exploding "pickup", and a door that flees across the room |
 
-Every room also has 3–4 **trap slots** the AI fills (falling floor, pop-up spikes, falling block,
+Every room also has 3–4 **trap slots** the AI fills (falling floor, trapdoor, crumbling floor, pop-up spikes, falling block,
 ceiling spikes). Each trap counters one habit and each is beatable on its own.
 
 ## The AI layer (Trap Master, Google Gemini)
@@ -45,7 +45,8 @@ ceiling spikes). Each trap counters one habit and each is beatable on its own.
 2. **Habit detection** (`js/trapmind-rules.js`): turns telemetry into scores for rusher / late jumper /
    hesitant / jump spammer.
 3. **RAG** (`api/_trapnotes.js`): retrieves the trap and room notes that match your habits and death causes.
-4. **Gemini** (`api/trapmaster.js` + `api/_gemini.js`) does three jobs, always as structured JSON:
+4. **Gemini** (`api/trapmaster.js` + `api/_gemini.js`) does four jobs, always as structured JSON:
+   - **react**: after every death, plans the traps for your next death plus brutal roasts about it (used on the next death, so you never wait);
    - **arm**: when you clear a room, plants traps in the next room aimed at your habit;
    - **rebuild**: after 3 lost lives, redesigns the room and explains why;
    - **roasts**: writes death roasts about *your* mistakes, mixed into the built-in roast lines.

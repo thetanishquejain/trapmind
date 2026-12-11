@@ -4,6 +4,8 @@
  * Three calls to /api/trapmaster, each with a local fallback so the game never waits forever:
  *   rebuild()  after you lose all 3 lives: a new trap layout aimed at your habits + a taunt.
  *   arm()      when you clear a room: plans the NEXT room around the habits it just saw + an intro line.
+ *   react()    after EVERY death: plans the trap layout for the death after this one, plus brutal
+ *              roasts about it. The game uses that plan on the next death, so nobody waits for the AI.
  *   roasts()   after your first death in a room: a pack of death roasts written for you (mixed into
  *              js/roasts.js).
  * If the server can't be reached (offline, opened as a file, timeout) the same rule-based planner
@@ -101,5 +103,25 @@ const TrapMasterClient = (() => {
     }
   }
 
-  return { rebuild, arm, roasts, localRebuild, localArm };
+  // One request at a time; a death while one is in flight just uses the local reshuffle.
+  let reacting = false;
+  async function react(roomId, layout, telemetry, diff, death) {
+    if (reacting) return null;
+    reacting = true;
+    try {
+      const data = await post({ mode: "react", room: roomId, layout, telemetry, diff, death }, 7000);
+      if (Array.isArray(data.roasts) && data.roasts.length) Roasts.setAiPack(data.roasts);
+      if (!data.ai) return null;                 // the server only had the rule planner: local is the same
+      const check = R.validateLayout(roomId, data.layout, diff);
+      if (!check.ok) throw new Error(`bad layout from server: ${check.errors.join("; ")}`);
+      return { ...data, layout: check.layout };
+    } catch (err) {
+      console.warn("[TrapMaster] react: local reshuffle only:", err.message);
+      return null;
+    } finally {
+      reacting = false;
+    }
+  }
+
+  return { rebuild, arm, roasts, react, localRebuild, localArm };
 })();

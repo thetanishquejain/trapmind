@@ -26,6 +26,12 @@ const NOTES = [
   { id: "ceiling_spikes", title: "Ceiling spikes", tags: ["ceiling_spikes", "jump_spammer"],
     text: "Spikes drop from above only when the player jumps inside the slot. Walking through is safe. They punish players who jump at everything.",
     line: "Every jump is a question. The ceiling answers." },
+  { id: "trapdoor", title: "Trapdoor", tags: ["trapdoor", "rusher"],
+    text: "The floor opens the instant the player is over it, with no warning. Only a jump clears it. It punishes players who sprint along the floor without looking.",
+    line: "You ran onto my trapdoor like it was a welcome mat." },
+  { id: "crumble", title: "Crumbling floor", tags: ["crumble", "hesitant"],
+    text: "The floor holds for a split second, then crumbles. Players who stop on it fall. It punishes players who hesitate.",
+    line: "You stopped to think. The floor stopped holding you." },
 
   // --- habits: how to read them and how to mock them
   { id: "h-rusher", title: "Habit: rusher", tags: ["rusher"],
@@ -65,10 +71,10 @@ const NOTES = [
   { id: "mercy", title: "Mercy rule", tags: ["mercy"],
     text: "If one slot has killed the player many times, clear it. A player who feels stuck quits; a player who feels outsmarted tries again. Mention it smugly, as if it was generosity.",
     line: "I removed that trap. Not for you. It was getting bored." },
-  { id: "surprise", title: "Surprise rule", tags: ["rebuild", "first"],
+  { id: "surprise", title: "Surprise rule", tags: ["rebuild", "first", "react"],
     text: "Put new traps in slots where the player has NOT died yet. Old death spots are where they are now careful; fresh spots are where they relax.",
     line: "You memorized my room. Cute. I redecorated." },
-  { id: "fairness", title: "Fairness rule", tags: ["rebuild", "late_rebuild", "arm"],
+  { id: "fairness", title: "Fairness rule", tags: ["rebuild", "late_rebuild", "arm", "react"],
     text: "Every trap must be learnable: the player should understand what killed them after one death. Do not stack more traps than the room allows.",
     line: "Fair is fair. I only cheat a little." },
 ];
@@ -83,6 +89,7 @@ function buildTags(v, habits, mercySlots = []) {
     }
   }
   for (const [c, n] of Object.entries(v.telemetry.causes || {})) if (n > 0) tags.add(c);
+  if (v.death && v.death.cause) tags.add(v.death.cause);
   if (mercySlots.length) tags.add("mercy");
   if (v.mode === "rebuild") tags.add(v.rebuilds === 0 ? "first" : "late_rebuild");
   tags.add(`room${v.room}`);
