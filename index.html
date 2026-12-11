@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<meta name="theme-color" content="#17130f" />
-<meta name="description" content="TRAPMIND: a rage-bait trap platformer where an AI Trap Master learns how you die." />
+<meta name="theme-color" content="#0b080d" />
+<meta name="description" content="TRAPMIND: a rage-bait trap platformer where an AI Trap Master learns how you die and rebuilds the dungeon against you." />
 <title>TRAPMIND — the dungeon that learns how you die</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -12,9 +12,7 @@
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-<!-- TOP CONTROL BAR (always visible) -->
 <div id="topbar">
-  <button id="btn-theme" class="ic-btn" aria-label="Toggle theme"><span id="ic-theme"></span></button>
   <button id="btn-mute" class="ic-btn" aria-label="Toggle sound"><span id="ic-mute"></span></button>
   <button id="btn-fs" class="ic-btn" aria-label="Toggle fullscreen"><span id="ic-fs"></span></button>
 </div>
@@ -25,55 +23,81 @@
   <!-- HUD -->
   <div id="hud" class="hidden">
     <div class="hud-left">
-      <span id="hud-levelnum" class="pill">1</span>
-      <span id="hud-levelname">NOTHING TO SEE HERE</span>
+      <button id="hud-menu" class="hud-chip hud-btn" aria-label="Quit to menu">&#9776;</button>
+      <span class="hud-chip room"><b id="hud-levelnum">1</b><span id="hud-levelname">THE CELL</span></span>
+      <span id="hud-diff" class="hud-chip diff">NORMAL</span>
+    </div>
+    <div class="hud-mid">
+      <span id="hud-lives" class="lives" title="lives in this room"></span>
+      <span id="hud-rebuilds" class="rebuilds"></span>
     </div>
     <div class="hud-right">
-      <span id="hud-lives" class="lives" title="lives">&#9829;&#9829;&#9829;</span>
-      <span id="hud-rebuilds" class="rebuilds"></span>
-      <span class="stat" title="score">&#9733;<span id="hud-score">0</span></span>
-      <span class="stat" title="time">&#9201;<span id="hud-time">0:00</span></span>
-      <span class="skull">&#9760;</span><span id="hud-deaths">0</span>
+      <span id="hud-shield" class="hud-chip power shield hidden" title="shield: blocks one hit">&#128737;</span>
+      <span id="hud-lantern" class="hud-chip power lantern hidden" title="lantern: traps revealed">&#128294;</span>
+      <span class="hud-chip" title="soul shards"><i class="gem"></i><span id="hud-shards">0/3</span></span>
+      <span class="hud-chip score" title="score"><span id="hud-score">0</span></span>
+      <span class="hud-chip" title="run time">&#9201; <span id="hud-time">0:00</span></span>
+      <span class="hud-chip" title="deaths">&#9760; <span id="hud-deaths">0</span></span>
     </div>
   </div>
 
   <!-- MENU -->
   <div id="menu">
-    <div class="menu-inner">
-      <div class="devil-face">
-        <div class="horn left"></div>
-        <div class="horn right"></div>
-        <div class="face">
-          <div class="eye l"></div>
-          <div class="eye r"></div>
-          <div class="grin"></div>
+    <div class="menu-inner menu-grid">
+      <section class="menu-main">
+        <div class="logo-eye"><i></i></div>
+        <h1 class="title"><span>TRAP</span><em>MIND</em></h1>
+        <p class="subtitle">the dungeon that learns how you die.</p>
+
+        <div class="diff-row" role="radiogroup" aria-label="difficulty">
+          <button class="diff-btn" data-diff="easy">EASY</button>
+          <button class="diff-btn on" data-diff="normal">NORMAL</button>
+          <button class="diff-btn" data-diff="hard">HARD</button>
         </div>
-      </div>
-      <h1 class="title"><span class="t-fable">TRAP</span><span class="t-devil">MIND</span></h1>
-      <p class="subtitle">the dungeon that learns how you die. <span class="wink">;)</span></p>
-      <button id="play-btn">PLAY</button>
-      <div class="grid-label">rooms</div>
-      <div id="level-grid"></div>
-      <p class="menu-deaths">best score: <span id="menu-best">none yet</span> &nbsp;&middot;&nbsp; total deaths: <span id="menu-deaths">0</span></p>
-      <div class="how">
-        <p><b>Goal:</b> escape 5 rooms of the Trap Master's dungeon. Reach the door.</p>
-        <p><b>Rules:</b> every room is full of hidden traps. You have <b>3 lives</b> per room, and the traps stay put so you can learn them.
-          Lose all 3 and the <b>AI Trap Master</b> studies how you died and <b>rebuilds the room</b> against your habits.
-          Fail its 3rd rebuild and it wins.</p>
-        <p><b>Score:</b> clear rooms fast, with lives left. Beating a rebuilt room = bonus.</p>
-      </div>
-      <p class="controls-hint">&larr; &rarr; / A D move &nbsp;&middot;&nbsp; &uarr; / W / SPACE jump &nbsp;&middot;&nbsp; R give up a life &nbsp;&middot;&nbsp; T theme</p>
+        <p id="diff-blurb" class="diff-blurb"></p>
+
+        <button id="play-btn" class="big-btn">ENTER THE DUNGEON</button>
+
+        <div class="grid-label">rooms</div>
+        <div id="level-grid"></div>
+        <p class="menu-deaths">total deaths on this device: <span id="menu-deaths">0</span></p>
+      </section>
+
+      <section class="menu-side">
+        <div class="card how">
+          <h3>How to escape</h3>
+          <p><b>Goal:</b> get through 6 rooms. Find the real exit. Not every EXIT is real.</p>
+          <p><b>Lives:</b> 3 per room. Traps stay put while you have lives, so you can learn them.</p>
+          <p><b>The AI:</b> the <b>Trap Master</b> watches how you play. Lose all 3 lives and it
+            <b>rebuilds the room</b> against your habits. Clear a room and it arms the next one for you.
+            Run out of rebuilds and it wins.</p>
+          <p><b>Score:</b> clear fast, keep lives, grab <span class="gem-t">soul shards</span>, beat its rebuilds.
+            Hard mode scores ×1.6.</p>
+          <p><b>Power-ups:</b> <span class="pw shield">shield</span> blocks one hit, <span class="pw lantern">lantern</span>
+            shows every trap. Not every pickup is friendly.</p>
+          <p class="keys">&larr; &rarr; / A D move · &uarr; / W / SPACE jump · R give up a life · M mute · F fullscreen</p>
+        </div>
+        <div class="card">
+          <h3>Best runs</h3>
+          <ol id="menu-scores" class="scores"></ol>
+        </div>
+      </section>
     </div>
   </div>
 
-  <!-- TRAP MASTER VERDICT (after losing all lives in a room) -->
+  <!-- TRAP MASTER VERDICT -->
   <div id="verdict" class="hidden">
     <div class="menu-inner">
       <div class="tm-eye"></div>
       <p class="verdict-label">THE TRAP MASTER</p>
       <p id="verdict-taunt" class="verdict-taunt"></p>
       <p id="verdict-reason" class="verdict-reason"></p>
-      <button id="verdict-btn">TRY THE NEW ROOM</button>
+      <div class="verdict-cols">
+        <div><h4>What it learned about you</h4><div id="verdict-habits"></div></div>
+        <div><h4>What it changed</h4><ul id="verdict-changes"></ul></div>
+      </div>
+      <p id="verdict-left" class="verdict-left"></p>
+      <button id="verdict-btn" class="big-btn">TRY THE NEW ROOM</button>
       <p id="verdict-src" class="verdict-src"></p>
     </div>
   </div>
@@ -82,13 +106,20 @@
   <div id="end-screen" class="hidden">
     <div class="menu-inner">
       <h1 class="end-title" id="end-title">YOU ESCAPED</h1>
-      <p class="end-sub" id="end-sub">...this time.</p>
-      <p class="end-stats">score <b id="end-score">0</b> &nbsp;&middot;&nbsp; <span id="end-best"></span><br>
-        rooms <span id="end-rooms">0/5</span> &nbsp;&middot;&nbsp; time <span id="end-time">0:00</span> &nbsp;&middot;&nbsp; deaths <span id="end-deaths">0</span></p>
-      <div class="end-actions">
-        <button id="end-retry-btn">TRY AGAIN</button>
-        <button id="end-menu-btn">MENU</button>
+      <p class="end-sub" id="end-sub"></p>
+      <div class="end-score"><span id="end-score">0</span><em id="end-best"></em></div>
+      <p class="end-rank">rank: <b id="end-rank">Trap Food</b></p>
+      <div class="end-stats">
+        <div><b id="end-rooms">0/6</b><span>rooms</span></div>
+        <div><b id="end-time">0:00</b><span>time</span></div>
+        <div><b id="end-deaths">0</b><span>deaths</span></div>
+        <div><b id="end-shards">0/18</b><span>shards</span></div>
       </div>
+      <div class="end-actions">
+        <button id="end-retry-btn" class="big-btn">TRY AGAIN</button>
+        <button id="end-menu-btn" class="big-btn ghost">MENU</button>
+      </div>
+      <ol id="end-scores" class="scores compact"></ol>
     </div>
   </div>
 </div>
@@ -104,7 +135,7 @@
     </button>
   </div>
   <div class="tc-group tc-actions">
-    <button id="tc-restart" class="tc-btn tc-small" aria-label="Restart level">
+    <button id="tc-restart" class="tc-btn tc-small" aria-label="Give up a life">
       <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 12 a8 8 0 1 1 2.4 5.7 M4 12 V6 M4 12 H10" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
     <button id="tc-jump" class="tc-btn tc-jump" aria-label="Jump">
@@ -113,7 +144,6 @@
   </div>
 </div>
 
-<!-- portrait rotate hint -->
 <div id="rotate-hint">↻ rotate your phone for a bigger view</div>
 
 <script type="importmap">
@@ -126,7 +156,9 @@
 <script type="module" src="analytics.js"></script>
 <script src="js/trapmind-rules.js"></script>
 <script src="js/telemetry.js"></script>
+<script src="js/roasts.js"></script>
 <script src="js/trapmaster-client.js"></script>
 <script src="game.js"></script>
+<script src="js/rooms.js"></script>
 </body>
 </html>

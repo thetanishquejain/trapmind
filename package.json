@@ -1,11 +1,12 @@
 {
   "name": "trapmind",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "TRAPMIND — rage-bait trap platformer where an AI Trap Master learns how you die.",
   "main": "game.js",
   "scripts": {
     "dev": "node dev-server.js",
-    "test": "node tests/trapmind.test.js"
+    "test": "node tests/trapmind.test.js",
+    "check-ai": "node scripts/check-ai.js"
   },
   "repository": {
     "type": "git",
@@ -15,7 +16,6 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.20.0",
     "@vercel/analytics": "^2.0.1"
   },
   "private": true,

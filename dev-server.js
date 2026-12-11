@@ -1,5 +1,5 @@
 // Local test server: serves the game and runs /api/trapmaster the way Vercel would.
-// Usage: put ANTHROPIC_API_KEY=... in .env.local (optional), then `npm run dev` and open http://localhost:3000
+// Usage: put GEMINI_API_KEY=... in .env.local (optional), then `npm run dev` and open http://localhost:3000
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -51,5 +51,5 @@ http.createServer(async (req, res) => {
   });
 }).listen(PORT, () => {
   console.log(`TRAPMIND running at http://localhost:${PORT}`);
-  console.log(process.env.ANTHROPIC_API_KEY ? "Trap Master: Claude enabled" : "Trap Master: no ANTHROPIC_API_KEY, using the rule planner");
+  console.log((process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY) ? "Trap Master: Gemini enabled" : "Trap Master: no GEMINI_API_KEY, using the rule planner");
 });

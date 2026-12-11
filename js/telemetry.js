@@ -11,33 +11,39 @@
  *   lateJumps       ...of those, jumps taken in the last 25px         -> "jumps_late"
  *   idleNearTraps   seconds spent standing still right before a trap  -> "hesitant"
  *                   (only after the player has moved this life, so standing at spawn doesn't count)
- *   deathsBySlot    { s1: 2, s3: 1, base: 1 } where you died
+ *   deathsBySlot    { s1: 2, s3: 1, base: 1 } where you died ("base" = the room's fixed tricks)
+ *   causes          { saw: 2, floor_drop: 1 } what killed you
  *
  * Nothing leaves the browser except this small summary, sent to /api/trapmaster on a rebuild.
  */
 const Telemetry = (() => {
-  const { SLOT_X, SLOT_W, TRAP_TYPES } = window.TrapRules;
+  const { TRAP_TYPES, roomById } = window.TrapRules;
   let s = null;
+  let slots = [];          // [[id, {x, y, w, dir}], ...] for the current room
 
   function startRoom(roomId) {
+    slots = Object.entries(roomById(roomId).slots);
     s = {
       roomId, playTime: 0, moveTime: 0, moveDist: 0, jumps: 0, flatJumps: 0, edgeJumps: 0, lateJumps: 0,
-      idleNearTraps: 0, deaths: 0, deathsBySlot: {}, lastDeath: null, movedThisLife: false,
+      idleNearTraps: 0, deaths: 0, deathsBySlot: {}, causes: {}, lastDeath: null, movedThisLife: false,
     };
   }
 
-  // The slot whose zone (slot plus a 40px margin each side) contains x, or null.
-  function slotAt(x) {
-    for (const [id, sx] of Object.entries(SLOT_X)) if (x >= sx - 40 && x <= sx + SLOT_W + 40) return id;
+  // The slot whose zone (slot plus a 40px margin each side, on that floor level) contains (x, y).
+  function slotAt(x, y) {
+    for (const [id, sl] of slots) {
+      if (x >= sl.x - 40 && x <= sl.x + sl.w + 40 && y > sl.y - 200 && y < sl.y + 120) return id;
+    }
     return null;
   }
 
-  // The nearest active slot ahead of the player (in the direction they face).
+  // The nearest active slot ahead of the player on the floor they stand on (in the direction they face).
   function slotAhead(p, layout) {
     let best = null;
-    for (const [id, sx] of Object.entries(SLOT_X)) {
-      if (layout[id] === "none") continue;
-      const dist = p.face >= 0 ? sx - (p.x + p.w) : p.x - (sx + SLOT_W);
+    const feet = p.y + p.h;
+    for (const [id, sl] of slots) {
+      if (layout[id] === "none" || Math.abs(sl.y - feet) > 40) continue;
+      const dist = p.face >= 0 ? sl.x - (p.x + p.w) : p.x - (sl.x + sl.w);
       if (dist >= -10 && (!best || dist < best.dist)) best = { id, dist };
     }
     return best;
@@ -61,7 +67,7 @@ const Telemetry = (() => {
     if (!s) return;
     s.jumps++;
     const a = slotAhead(p, layout);
-    const under = slotAt(p.x + p.w / 2);
+    const under = slotAt(p.x + p.w / 2, p.y + p.h);
     if (a && a.dist <= 140) {
       s.edgeJumps++;
       if (a.dist < 25) s.lateJumps++;
@@ -70,13 +76,16 @@ const Telemetry = (() => {
     }
   }
 
-  function onDeath(x) {
+  function onDeath(x, y, cause) {
     if (!s) return null;
-    const slot = slotAt(x) || "base";
+    // Deaths to a slot trap count for that slot; anything else is the room's fixed tricks ("base").
+    const isSlotTrap = cause && TRAP_TYPES[cause];
+    const slot = (isSlotTrap && slotAt(x, y)) || "base";
+    s.causes[cause || "trap"] = (s.causes[cause || "trap"] || 0) + 1;
     s.deaths++;
     s.deathsBySlot[slot] = (s.deathsBySlot[slot] || 0) + 1;
     s.lastDeath = slot;
-    return { slot, count: s.deathsBySlot[slot] };
+    return { slot, count: s.deathsBySlot[slot], causeCount: s.causes[cause || "trap"] };
   }
 
   function stats() {
@@ -91,7 +100,7 @@ const Telemetry = (() => {
 
   // The payload for /api/trapmaster.
   function summary() {
-    return { stats: stats(), deathsBySlot: { ...s.deathsBySlot }, deaths: s.deaths, lastDeath: s.lastDeath };
+    return { stats: stats(), deathsBySlot: { ...s.deathsBySlot }, causes: { ...s.causes }, deaths: s.deaths, lastDeath: s.lastDeath };
   }
 
   const labelOf = (type) => (TRAP_TYPES[type] ? TRAP_TYPES[type].label : "trap");

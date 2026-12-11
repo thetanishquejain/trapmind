@@ -2,18 +2,20 @@
  * trapmind-rules.js — the rules of TRAPMIND, shared by the browser and the server.
  *
  * Loaded by index.html (sets window.TrapRules) and required by api/trapmaster.js,
- * so the game and the AI agree on exactly the same rooms, trap slots and limits.
+ * so the game and the AI agree on exactly the same rooms, trap slots, limits and difficulty.
  *
  * How a room works
- *   - Every room has fixed, hand-made tricks (in game.js) plus 4 TRAP SLOTS on the floor.
+ *   - Every room has its own hand-made geometry and fixed tricks (js/rooms.js) plus 3-4 TRAP SLOTS.
+ *     A slot is a piece of floor; the Trap Master decides what hides in it.
  *   - A "layout" says which trap sits in each slot: { s1: "floor_drop", s2: "none", ... }.
- *   - Rooms start with a hand-made default layout. While you have lives left it never changes,
- *     so you can learn it (the Trap Adventure 2 loop).
- *   - Lose all 3 lives and the Trap Master (Claude, or the rule planner below) picks a new layout
- *     aimed at your habits. validateLayout() checks every layout before the game uses it.
+ *   - When you enter a room the Trap Master ARMS it: it starts from the room's hand-made layout and
+ *     plants a trap aimed at the habit it saw in the previous room.
+ *   - While you have lives left the layout never changes, so you can learn it (Trap Adventure loop).
+ *   - Lose all 3 lives and the Trap Master REBUILDS the room against how you died.
+ *   - validateLayout() checks every layout (from the AI or the rule planner) before the game uses it.
  *
- * Why any layout is beatable: slots are 180px apart, every trap type is beatable on its own,
- * and a slot holds only one trap, so any mix of types is beatable too.
+ * Why any layout is beatable: every trap type is beatable on its own (see `beat`), a slot holds
+ * one trap, and slots are never closer than one safe step apart.
  */
 (function (root, factory) {
   const api = factory();
@@ -28,7 +30,7 @@
     none:           { label: "nothing",        counters: null },
     spikes_pop:     { label: "pop-up spikes",  counters: "rusher",       beat: "slow down before the slot and jump over the spikes" },
     floor_drop:     { label: "falling floor",  counters: "jumps_late",   beat: "jump early: the floor drops before you reach its edge" },
-    block_fall:     { label: "falling block",  counters: "hesitant",     beat: "keep moving under it, then hop over the block once it lands" },
+    block_fall:     { label: "falling block",  counters: "hesitant",     beat: "cross it quickly: the block drops on anyone who lingers" },
     ceiling_spikes: { label: "ceiling spikes", counters: "jump_spammer", beat: "walk through it: the spikes only catch you if you jump" },
   };
   const TYPE_IDS = Object.keys(TRAP_TYPES);
@@ -42,46 +44,76 @@
   };
 
   // ------------------------------------------------------------ rooms
-  // Slot x = left edge of a 90px-wide floor piece. Difficulty grows with minActive/maxActive.
-  const SLOT_X = { s1: 170, s2: 350, s3: 530, s4: 710 };
-  const SLOT_W = 90;
+  // Slot = { x, y, w, dir }: a floor piece at (x, y) of width w; dir = the way the player walks over it
+  // (1 = rightwards, -1 = leftwards). The geometry around the slots is in js/rooms.js.
+  const g = (x, dir = 1, w = 90) => ({ x, y: 480, w, dir });   // ground slot
   const ROOMS = [
-    { id: 1, name: "THE CELL",          minActive: 1, maxActive: 2,
+    { id: 1, name: "THE CELL", tagline: "The exit is right there. Obviously.", par: 25,
+      minActive: 1, maxActive: 2,
+      slots: { s1: g(190), s2: g(420), s3: { x: 560, y: 270, w: 90, dir: -1 }, s4: { x: 300, y: 270, w: 90, dir: -1 } },
       defaultLayout: { s1: "floor_drop", s2: "none", s3: "spikes_pop", s4: "none" } },
-    { id: 2, name: "THE HALL",          minActive: 2, maxActive: 3,
-      defaultLayout: { s1: "spikes_pop", s2: "floor_drop", s3: "none", s4: "floor_drop" } },
-    { id: 3, name: "THE ARMORY",        minActive: 2, maxActive: 3,
-      defaultLayout: { s1: "block_fall", s2: "ceiling_spikes", s3: "spikes_pop", s4: "none" } },
-    { id: 4, name: "THE LIBRARY",       minActive: 3, maxActive: 4,
-      defaultLayout: { s1: "ceiling_spikes", s2: "floor_drop", s3: "block_fall", s4: "none" } },
-    { id: 5, name: "THE WARDEN'S ROOM", minActive: 3, maxActive: 4,
+    { id: 2, name: "THE SPRING PIT", tagline: "Bounce or bleed.", par: 20,
+      minActive: 1, maxActive: 2,
+      slots: { s1: g(150), s2: { x: 540, y: 380, w: 90, dir: 1 }, s3: { x: 760, y: 380, w: 80, dir: 1 } },
+      defaultLayout: { s1: "spikes_pop", s2: "floor_drop", s3: "none" } },
+    { id: 3, name: "THE CLOCKWORK", tagline: "Everything here moves. Except you, apparently.", par: 30,
+      minActive: 2, maxActive: 3,
+      slots: { s1: g(170), s2: g(560), s3: g(690), s4: { x: 300, y: 270, w: 90, dir: -1 } },
+      defaultLayout: { s1: "block_fall", s2: "spikes_pop", s3: "none", s4: "ceiling_spikes" } },
+    { id: 4, name: "THE TOWER", tagline: "Up is the only way out. Down is the fast way.", par: 40,
+      minActive: 2, maxActive: 3,
+      slots: { s1: g(260), s2: { x: 470, y: 340, w: 90, dir: -1 }, s3: { x: 560, y: 190, w: 90, dir: 1 }, s4: { x: 740, y: 190, w: 90, dir: 1 } },
+      defaultLayout: { s1: "floor_drop", s2: "ceiling_spikes", s3: "spikes_pop", s4: "none" } },
+    { id: 5, name: "THE MIRROR LAB", tagline: "Left is right. Right is wrong.", par: 40,
+      minActive: 2, maxActive: 3,
+      slots: { s1: g(200), s2: g(560), s3: { x: 620, y: 260, w: 90, dir: -1 }, s4: { x: 250, y: 260, w: 90, dir: -1 } },
+      defaultLayout: { s1: "spikes_pop", s2: "floor_drop", s3: "block_fall", s4: "none" } },
+    { id: 6, name: "THE WARDEN'S ROOM", tagline: "The Warden's door does not like visitors.", par: 45,
+      minActive: 3, maxActive: 4,
+      slots: { s1: g(170), s2: g(350), s3: g(530), s4: g(710) },
       defaultLayout: { s1: "floor_drop", s2: "block_fall", s3: "ceiling_spikes", s4: "spikes_pop" } },
   ];
 
   const LIVES_PER_ROOM = 3;
-  const MAX_REBUILDS = 3;   // lose a room's lives again after this many rebuilds => game over
   const MERCY_DEATHS = 4;   // a slot that killed you this often gets cleared (so you don't quit)
 
+  // ------------------------------------------------------------ difficulty
+  // hazard     = speed multiplier for moving hazards (saws, crushers, lasers, turrets, pendulums)
+  // react      = multiplier on how long traps shake before they strike (bigger = more time to react)
+  // rebuilds   = how many times the Trap Master may rebuild a room before it wins
+  // extraTraps = extra active traps the Trap Master may add (still capped by the room's slots)
+  const DIFFICULTY = {
+    easy:   { id: "easy",   label: "EASY",   hazard: 0.8,  react: 1.6, rebuilds: 4, extraTraps: 0, scoreMult: 0.75, blurb: "Slower traps. 4 rebuilds." },
+    normal: { id: "normal", label: "NORMAL", hazard: 1.0,  react: 1.0, rebuilds: 3, extraTraps: 0, scoreMult: 1.0,  blurb: "The intended suffering." },
+    hard:   { id: "hard",   label: "HARD",   hazard: 1.25, react: 0.7, rebuilds: 2, extraTraps: 1, scoreMult: 1.6,  blurb: "Faster, more traps. 2 rebuilds." },
+  };
+  const difficultyById = (id) => DIFFICULTY[id] || DIFFICULTY.normal;
+
   function roomById(id) { return ROOMS.find((r) => r.id === id) || null; }
+  const slotIds = (room) => Object.keys(room.slots);
   const activeCount = (layout) => Object.values(layout).filter((t) => t !== "none").length;
+  function maxActiveFor(room, diff) {
+    return Math.min(slotIds(room).length, room.maxActive + (difficultyById(diff).extraTraps || 0));
+  }
 
   // ------------------------------------------------------------ validation
   // Returns { ok, layout, errors }. The game and server only ever use a layout that passes.
-  function validateLayout(roomId, layout) {
+  function validateLayout(roomId, layout, diff = "normal") {
     const room = roomById(roomId);
     const errors = [];
     if (!room) return { ok: false, errors: ["unknown room"] };
     if (!layout || typeof layout !== "object") return { ok: false, errors: ["layout is not an object"] };
     const out = {};
-    for (const slot of Object.keys(SLOT_X)) {
+    for (const slot of slotIds(room)) {
       const t = layout[slot];
       if (!TYPE_IDS.includes(t)) { errors.push(`slot ${slot}: bad type ${JSON.stringify(t)}`); continue; }
       out[slot] = t;
     }
-    for (const k of Object.keys(layout)) if (!(k in SLOT_X)) errors.push(`unknown slot ${k}`);
+    for (const k of Object.keys(layout)) if (!(k in room.slots)) errors.push(`unknown slot ${k}`);
     if (errors.length) return { ok: false, errors };
     const n = activeCount(out);
-    if (n < room.minActive || n > room.maxActive) errors.push(`needs ${room.minActive}-${room.maxActive} traps, got ${n}`);
+    const max = maxActiveFor(room, diff);
+    if (n < room.minActive || n > max) errors.push(`needs ${room.minActive}-${max} traps, got ${n}`);
     return { ok: errors.length === 0, layout: out, errors };
   }
 
@@ -106,20 +138,33 @@
   }
 
   const counterOf = (habit) => TYPE_IDS.find((t) => TRAP_TYPES[t].counters === habit);
+  const knownHabits = (habits) => (habits || []).filter((h) => h.score > 0.15).map((h) => h.habit);
+
+  function fitToLimits(room, layout, top, diff) {
+    const slots = slotIds(room);
+    const max = maxActiveFor(room, diff);
+    while (activeCount(layout) > max) layout[slots.find((x) => layout[x] !== "none")] = "none";
+    for (const s of slots) {
+      if (activeCount(layout) >= room.minActive) break;
+      if (layout[s] === "none") layout[s] = top;
+    }
+    return layout;
+  }
 
   // ------------------------------------------------------------ rule-based planner (fallback brain)
+  // REBUILD after losing all lives:
   // 1. Mercy: clear any slot that killed you MERCY_DEATHS+ times.
   // 2. Counter: put the trap that punishes your strongest habit into slots you haven't died in.
-  // 3. Fill/trim to the room's min/max.
-  function planFallback(roomId, current, deathsBySlot = {}, habits = []) {
+  // 3. Fill/trim to the room's min/max. 4. Always change at least one slot.
+  function planFallback(roomId, current, deathsBySlot = {}, habits = [], diff = "normal") {
     const room = roomById(roomId);
     const layout = { ...current };
-    const slots = Object.keys(SLOT_X);
+    const slots = slotIds(room);
     const mercy = [];
     for (const s of slots) {
       if ((deathsBySlot[s] || 0) >= MERCY_DEATHS && layout[s] !== "none") { layout[s] = "none"; mercy.push(s); }
     }
-    const order = habits.filter((h) => h.score > 0.15).map((h) => h.habit);
+    const order = knownHabits(habits);
     if (!order.length) order.push("rusher");
     const top = counterOf(order[0]);
 
@@ -130,23 +175,64 @@
     // Empty slots the player did NOT die in are the best surprise spots.
     const empty = slots.filter((s) => layout[s] === "none" && !mercy.includes(s))
       .sort((a, b) => (deathsBySlot[a] || 0) - (deathsBySlot[b] || 0));
+    const max = maxActiveFor(room, diff);
     let i = 0;
     for (const s of empty) {
-      if (activeCount(layout) >= room.maxActive) break;
+      if (activeCount(layout) >= max) break;
       layout[s] = counterOf(order[i % order.length]);
       i++;
     }
-    while (activeCount(layout) > room.maxActive) layout[slots.find((x) => layout[x] !== "none")] = "none";
-    for (const s of slots) {
-      if (activeCount(layout) >= room.minActive) break;
-      if (layout[s] === "none") layout[s] = top;
+    fitToLimits(room, layout, top, diff);
+    // Still identical? Move one trap to a fresh slot (or change its type).
+    if (slots.every((s) => layout[s] === current[s])) {
+      const from = slots.find((s) => layout[s] !== "none" && !mercy.includes(s));
+      const to = slots.find((s) => layout[s] === "none" && !mercy.includes(s));
+      if (from && to) { layout[to] = layout[from]; layout[from] = "none"; }
+      else if (from) layout[from] = TYPE_IDS.find((t) => t !== "none" && t !== layout[from]);
     }
     return { layout, mercy, habit: order[0] };
   }
 
+  // ARM a room on entry: start from the hand-made layout and plant the counter to the habit the
+  // player showed in the previous room. No habit data yet -> the hand-made layout as is.
+  function armRoom(roomId, habits, diff = "normal") {
+    const room = roomById(roomId);
+    const layout = { ...room.defaultLayout };
+    const slots = slotIds(room);
+    const known = knownHabits(habits);
+    const changed = [];
+    if (!known.length) return { layout: fitToLimits(room, layout, "spikes_pop", diff), habit: null, changed };
+    const top = counterOf(known[0]);
+    if (difficultyById(diff).extraTraps) {            // hard: also fill an empty slot with it
+      const empty = slots.filter((s) => layout[s] === "none");
+      if (empty.length) { const s = empty[empty.length - 1]; layout[s] = top; changed.push(s); }
+    }
+    if (!Object.values(layout).includes(top)) {       // make sure the counter is in the room
+      const s = slots.filter((x) => layout[x] !== "none").pop();
+      if (s) { layout[s] = top; changed.push(s); }
+    }
+    return { layout: fitToLimits(room, layout, top, diff), habit: known[0], changed };
+  }
+
+  // ------------------------------------------------------------ scoring
+  const SCORE = { roomBase: 300, perRoom: 100, timePerSec: 10, perLife: 150, flawless: 300, perShard: 100, beatRebuild: 250 };
+  function roomScore({ roomIndex, time, par, lives, deaths, shards, rebuilds, diff }) {
+    const parts = {
+      clear: SCORE.roomBase + SCORE.perRoom * roomIndex,
+      speed: Math.max(0, Math.round((par - time) * SCORE.timePerSec)),
+      lives: lives * SCORE.perLife,
+      flawless: deaths === 0 ? SCORE.flawless : 0,
+      shards: shards * SCORE.perShard,
+      outsmarted: rebuilds * SCORE.beatRebuild,
+    };
+    const raw = Object.values(parts).reduce((a, b) => a + b, 0);
+    return { parts, total: Math.round(raw * difficultyById(diff).scoreMult) };
+  }
+
   return {
-    TRAP_TYPES, TYPE_IDS, HABITS, SLOT_X, SLOT_W, ROOMS,
-    LIVES_PER_ROOM, MAX_REBUILDS, MERCY_DEATHS,
-    roomById, activeCount, validateLayout, detectHabits, planFallback, counterOf,
+    TRAP_TYPES, TYPE_IDS, HABITS, ROOMS, DIFFICULTY, SCORE,
+    LIVES_PER_ROOM, MERCY_DEATHS,
+    roomById, slotIds, activeCount, maxActiveFor, difficultyById,
+    validateLayout, detectHabits, planFallback, armRoom, counterOf, roomScore,
   };
 });

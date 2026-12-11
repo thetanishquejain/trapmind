@@ -1,55 +1,105 @@
 /*
- * trapmaster-client.js — the browser side of the Trap Master.
+ * trapmaster-client.js — the browser side of the Trap Master (the AI opponent).
  *
- * rebuild(): sends the telemetry summary to /api/trapmaster and returns a new trap layout + taunt.
- * If the server can't be reached (offline, opened as a file, timeout) it uses the same rule-based
- * planner the server falls back to, so the game never gets stuck waiting for the AI.
+ * Three calls to /api/trapmaster, each with a local fallback so the game never waits forever:
+ *   rebuild()  after you lose all 3 lives: a new trap layout aimed at your habits + a taunt.
+ *   arm()      when you clear a room: plans the NEXT room around the habits it just saw + an intro line.
+ *   roasts()   after your first death in a room: a pack of death roasts written for you (mixed into
+ *              js/roasts.js).
+ * If the server can't be reached (offline, opened as a file, timeout) the same rule-based planner
+ * the server uses answers instead.
  */
 const TrapMasterClient = (() => {
   const R = window.TrapRules;
-  const TIMEOUT_MS = 15000;
 
   const HABIT_LINES = {
     rusher: "You sprint like the floor owes you money. Now it pops back.",
     jumps_late: "You always jump at the last second. The floor leaves first now.",
-    hesitant: "You love standing still before a trap. So do my ceilings.",
+    hesitant: "You love standing still. So do my falling blocks.",
     jump_spammer: "You jump at everything. I hung spikes where your head goes.",
   };
+  const ARM_LINES = {
+    rusher: "I saw you sprint through the last room. Enjoy the spikes.",
+    jumps_late: "Last-second jumper, right? The floors here leave early.",
+    hesitant: "You like to stop and think. The blocks up there like that too.",
+    jump_spammer: "Hop all you want. I hung spikes up there for you.",
+  };
 
-  function localPlan(roomId, layout, telemetry) {
-    const habits = R.detectHabits(telemetry.stats);
-    const plan = R.planFallback(roomId, layout, telemetry.deathsBySlot, habits);
-    const mercy = plan.mercy.length ? ` I took out the trap at ${plan.mercy.join(", ")}. Don't thank me.` : "";
-    return {
-      layout: plan.layout,
-      taunt: HABIT_LINES[plan.habit] || "I've been watching you. Try that again.",
-      reason: `Top habit: ${plan.habit.replace("_", " ")}.${mercy}`,
-      habits, ai: false, sources: [],
-    };
-  }
-
-  async function rebuild(roomId, layout, telemetry, rebuilds) {
+  async function post(body, timeoutMs) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
       const res = await fetch("/api/trapmaster", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ room: roomId, layout, telemetry, rebuilds }),
+        body: JSON.stringify(body),
         signal: ctrl.signal,
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      const check = R.validateLayout(roomId, data.layout);
-      if (!check.ok) throw new Error(`bad layout from server: ${check.errors.join("; ")}`);
-      return { ...data, layout: check.layout };
-    } catch (err) {
-      console.warn("[TrapMaster] using local planner:", err.message);
-      return localPlan(roomId, layout, telemetry);
+      return await res.json();
     } finally {
       clearTimeout(timer);
     }
   }
 
-  return { rebuild, localPlan };
+  function localRebuild(roomId, layout, telemetry, diff) {
+    const habits = R.detectHabits(telemetry.stats);
+    const plan = R.planFallback(roomId, layout, telemetry.deathsBySlot, habits, diff);
+    const mercy = plan.mercy.length ? ` I took out the trap at ${plan.mercy.join(", ")}. Don't thank me.` : "";
+    return {
+      layout: plan.layout,
+      taunt: HABIT_LINES[plan.habit] || "I've been watching you. Try that again.",
+      reason: (habits.some((h) => h.score > 0.15) ? `Your top habit: ${R.HABITS[plan.habit]}. I built the room around it.` : "You barely moved. I rebuilt the room on a hunch.") + mercy,
+      habits, ai: false, sources: [],
+    };
+  }
+
+  function localArm(roomId, telemetry, diff) {
+    const habits = telemetry ? R.detectHabits(telemetry.stats) : [];
+    const plan = R.armRoom(roomId, habits, diff);
+    return {
+      layout: plan.layout,
+      line: plan.habit ? ARM_LINES[plan.habit] : R.roomById(roomId).tagline,
+      habit: plan.habit, habits, ai: false,
+    };
+  }
+
+  async function rebuild(roomId, layout, telemetry, rebuilds, diff) {
+    try {
+      const data = await post({ mode: "rebuild", room: roomId, layout, telemetry, rebuilds, diff }, 15000);
+      const check = R.validateLayout(roomId, data.layout, diff);
+      if (!check.ok) throw new Error(`bad layout from server: ${check.errors.join("; ")}`);
+      return { ...data, layout: check.layout };
+    } catch (err) {
+      console.warn("[TrapMaster] rebuild: using local planner:", err.message);
+      return localRebuild(roomId, layout, telemetry, diff);
+    }
+  }
+
+  // Short timeout: this runs during the room-clear screen, so the player barely waits.
+  async function arm(roomId, telemetry, diff) {
+    try {
+      const data = await post({ mode: "arm", room: roomId, telemetry, diff }, 4000);
+      const check = R.validateLayout(roomId, data.layout, diff);
+      if (!check.ok) throw new Error(`bad layout from server: ${check.errors.join("; ")}`);
+      return { ...data, layout: check.layout };
+    } catch (err) {
+      console.warn("[TrapMaster] arm: using local planner:", err.message);
+      return localArm(roomId, telemetry, diff);
+    }
+  }
+
+  // Fire and forget: the lines join the roast pool when they arrive.
+  async function roasts(roomId, telemetry, diff) {
+    try {
+      const data = await post({ mode: "roasts", room: roomId, telemetry, diff }, 10000);
+      if (Array.isArray(data.roasts) && data.roasts.length) Roasts.setAiPack(data.roasts);
+      return data;
+    } catch (err) {
+      console.warn("[TrapMaster] roasts: local lines only:", err.message);
+      return { roasts: [], ai: false };
+    }
+  }
+
+  return { rebuild, arm, roasts, localRebuild, localArm };
 })();

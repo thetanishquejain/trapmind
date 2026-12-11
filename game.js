@@ -25,24 +25,15 @@ const R = (x, y, w, h) => ({ x, y, w, h });
 const FONT = "'Outfit', system-ui, -apple-system, sans-serif";
 
 // ---------------------------------------------------------------- theme
-const PALETTES = {
-  dark: {
-    paper: "#17130f", paper2: "#221c16", ink: "#e6d8bd",
-    grid: "rgba(230,216,189,0.05)", vignette: "rgba(0,0,0,0.45)",
-    danger: "#ff5544", accent: "#ff9a3c", door: "#ff9a3c",
-    blood: "#e8413a", bloodDark: "#a92e28", dust: "#5e5446",
-    metal: "#3a3129", crack: "rgba(23,19,15,0.55)", wipe: "#0b0907",
-    shadow: "rgba(0,0,0,0.28)",
-  },
-  light: {
-    paper: "#f5f2ea", paper2: "#e8e2d6", ink: "#1c1e26",
-    grid: "rgba(28,30,38,0.05)", vignette: "rgba(70,55,40,0.06)",
-    danger: "#e5463c", accent: "#ef7c1b", door: "#ef7c1b",
-    blood: "#e5463c", bloodDark: "#a8322a", dust: "#c0b8a8",
-    metal: "#c9c2b3", crack: "rgba(245,242,234,0.55)", wipe: "#1c1e26",
-    shadow: "rgba(40,35,28,0.14)",
-  },
+const DUNGEON = {
+  paper: "#0b080d", paper2: "#17111a", ink: "#cdd2dc",
+  grid: "rgba(0,0,0,0)", vignette: "rgba(0,0,0,0.6)",
+  danger: "#ff4d4d", accent: "#ffb347", door: "#ffb347",
+  blood: "#d9322b", bloodDark: "#8f1f1a", dust: "#6b5f55",
+  metal: "#5b5560", crack: "rgba(0,0,0,0.5)", wipe: "#060408",
+  shadow: "rgba(0,0,0,0.5)",
 };
+const PALETTES = { dark: DUNGEON, light: DUNGEON };
 let theme = PALETTES.dark;
 
 function applyTheme(mode, save = true) {
@@ -103,6 +94,8 @@ const AudioFX = (() => {
     bounce: () => tone(300, 0.18, "sine", 0.12, 520),
     zap: () => { tone(1200, 0.12, "sawtooth", 0.07, -700); noise(0.07, 0.1, 1600); },
     beep: () => tone(900, 0.04, "square", 0.04),
+    coin: () => { tone(988, 0.07, "square", 0.06); setTimeout(() => tone(1319, 0.12, "square", 0.06), 70); },
+    power: () => { [440, 554, 659, 880].forEach((f, i) => setTimeout(() => tone(f, 0.1, "triangle", 0.09), i * 60)); },
     win: () => { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.16, "square", 0.09), i * 90)); },
     laugh: () => { [300, 260, 300, 260, 220].forEach((f, i) => setTimeout(() => tone(f, 0.09, "sawtooth", 0.06), i * 110)); },
     toggleMute: () => { muted = !muted; return muted; },
@@ -122,7 +115,6 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyR" && Game.state === "play") Game.restartLevel(true);
   if ((e.code === "Enter" || e.code === "Space") && Game.state === "verdict") Game.resumeAfterVerdict();
   if (e.code === "KeyM") setMuteIcon(AudioFX.toggleMute());
-  if (e.code === "KeyT") toggleTheme();
   if (e.code === "KeyF") toggleFullscreen();
   AudioFX.init();
 });
@@ -231,10 +223,10 @@ class CollapseFloor {
       const cw = r.w / n;
       for (let i = 0; i < n; i++) {
         const wob = Math.sin(i * 7.3) * this.dy * 0.18;
-        ctx.fillRect(r.x + i * cw + 1, r.y + this.dy + wob, cw - 2, r.h);
+        drawStone(r.x + i * cw + 1, r.y + this.dy + wob, cw - 2, r.h);
       }
     } else {
-      ctx.fillRect(r.x + ox, r.y, r.w, r.h);
+      drawStone(r.x + ox, r.y, r.w, r.h);
     }
   }
 }
@@ -336,7 +328,7 @@ class FallBlock {
     const r = this.rect;
     let ox = this.state === "shake" ? rand(-2, 2) : 0;
     ctx.fillStyle = theme.ink;
-    ctx.fillRect(r.x + ox, r.y, r.w, r.h);
+    drawStone(r.x + ox, r.y, r.w, r.h);
     ctx.strokeStyle = theme.crack;
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -452,7 +444,7 @@ class CrumblePlatform {
     if (this.rect.y > H + 40) return;
     const ox = this.state === "shaking" ? rand(-2, 2) : 0;
     ctx.fillStyle = theme.ink;
-    ctx.fillRect(this.rect.x + ox, this.rect.y, this.rect.w, this.rect.h);
+    drawStone(this.rect.x + ox, this.rect.y, this.rect.w, this.rect.h);
     ctx.fillStyle = theme.crack;
     for (let i = 1; i < 3; i++)
       ctx.fillRect(this.rect.x + (this.rect.w / 3) * i - 1 + ox, this.rect.y + 2, 2, this.rect.h - 4);
@@ -490,7 +482,7 @@ class SlidingHole {
   kills() { return []; }
   draw() {
     ctx.fillStyle = theme.ink;
-    for (const s of this.solids()) ctx.fillRect(s.x, s.y, s.w, s.h);
+    for (const s of this.solids()) drawStone(s.x, s.y, s.w, s.h);
     const gl = this.gx - this.gapW / 2, gr = this.gx + this.gapW / 2;
     ctx.fillStyle = theme.ink;
     ctx.beginPath();
@@ -1038,20 +1030,49 @@ class Turret {
 }
 
 // ---------------------------------------------------------------- door
-function drawDoorShape(x, y, w, h, color = null) {
-  ctx.fillStyle = color || theme.door;
+function drawDoorShape(x, y, w, h) {
+  const glow = ctx.createRadialGradient(x + w / 2, y + h / 2, 4, x + w / 2, y + h / 2, 70);
+  glow.addColorStop(0, "rgba(255,180,80,0.28)");
+  glow.addColorStop(1, "rgba(255,180,80,0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(x - 60, y - 50, w + 120, h + 90);
+  const arch = () => {
+    ctx.beginPath();
+    ctx.moveTo(x, y + h);
+    ctx.lineTo(x, y + 14);
+    ctx.quadraticCurveTo(x, y, x + w / 2, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + 14);
+    ctx.lineTo(x + w, y + h);
+    ctx.closePath();
+  };
+  ctx.fillStyle = "#2a1a12"; arch(); ctx.fill();
+  ctx.save(); arch(); ctx.clip();
+  ctx.fillStyle = "#7a4a26";
+  ctx.fillRect(x + 3, y + 3, w - 6, h);
+  ctx.fillStyle = "rgba(0,0,0,0.25)";
+  for (let i = 1; i < 3; i++) ctx.fillRect(x + (w / 3) * i - 1, y, 2, h);
+  ctx.fillStyle = "#3b2416";
+  ctx.fillRect(x, y + 18, w, 4); ctx.fillRect(x, y + h - 18, w, 4);
+  ctx.restore();
+  ctx.fillStyle = "#ffcf6b";
   ctx.beginPath();
-  ctx.moveTo(x, y + h);
-  ctx.lineTo(x, y + 14);
-  ctx.quadraticCurveTo(x, y, x + w / 2, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + 14);
-  ctx.lineTo(x + w, y + h);
-  ctx.closePath();
+  ctx.arc(x + w - 9, y + h / 2 + 4, 3, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = theme.paper;
-  ctx.beginPath();
-  ctx.arc(x + w - 9, y + h / 2 + 4, 3.4, 0, Math.PI * 2);
-  ctx.fill();
+}
+function drawExitSign(x, y, w, label) {
+  ctx.save();
+  ctx.font = `900 12px ${FONT}`;
+  const tw = ctx.measureText(label).width + 14;
+  const sx = x + w / 2 - tw / 2, sy = y - 26;
+  ctx.shadowColor = "rgba(80,255,140,0.8)";
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = "#123a22";
+  ctx.fillRect(sx, sy, tw, 18);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#5dff9a";
+  ctx.textAlign = "center";
+  ctx.fillText(label, x + w / 2, sy + 13.5);
+  ctx.restore();
 }
 
 class FakeDoor {
@@ -1072,14 +1093,7 @@ class FakeDoor {
   kills() { return this.out > 0.4 ? [R(this.x - 6, this.y, this.w + 12, this.h)] : []; }
   draw() {
     drawDoorShape(this.x, this.y, this.w, this.h);
-    if (this.label) {
-      ctx.fillStyle = theme.ink;
-      ctx.globalAlpha = 0.45;
-      ctx.font = `italic 15px ${FONT}`;
-      ctx.textAlign = "center";
-      ctx.fillText(this.label, this.x + this.w / 2, this.y - 12);
-      ctx.globalAlpha = 1;
-    }
+    if (this.label) drawExitSign(this.x, this.y, this.w, this.label);
     if (this.out > 0.01) {
       const n = 4;
       ctx.fillStyle = theme.ink;
@@ -1135,6 +1149,7 @@ class Door {
     ctx.scale(s, s);
     ctx.translate(-(this.w / 2), -this.h);
     drawDoorShape(0, 0, this.w, this.h);
+    drawExitSign(0, 0, this.w, "EXIT");
     ctx.restore();
   }
 }
@@ -1160,76 +1175,187 @@ class Note {
   }
 }
 
-// ================================================================ ROOMS (TRAPMIND)
-// Each room = fixed geometry + fixed hand-made tricks + 4 trap slots filled from a layout.
-// The slot rules (positions, allowed types, limits) live in js/trapmind-rules.js.
-const floorSeg = (x0, x1, y = 480) => R(x0, y, x1 - x0, H - y);
-const wallL = () => R(-40, -200, 40, H + 400);
-const wallR = () => R(W, -200, 40, H + 400);
-const roof = (h = 30) => R(0, 0, W, h);
-const { SLOT_X, SLOT_W } = window.TrapRules;
+// ================================================================ ROOMS
+// The six rooms live in js/rooms.js (geometry, fixed tricks, slot traps, pickups).
+// Their slots and rules live in js/trapmind-rules.js (shared with the AI server).
 
-// Build the trap for one slot. Every type here is beatable on its own:
-//   floor_drop     floor shakes and drops when you get close -> jump early over the pit
-//   spikes_pop     spikes pop up just as you arrive          -> slow down, jump over them
-//   block_fall     block above the pad BEFORE the slot       -> don't stop there
-//   ceiling_spikes spikes drop from above if you jump here   -> walk through, don't jump
-function buildSlot(type, x) {
-  const floor = R(x, 480, SLOT_W, H - 480);
-  switch (type) {
-    case "floor_drop":
-      return { solids: [], traps: [new CollapseFloor(floor, R(x - 60, 300, 20, 180), { shakeTime: 0.12 })] };
-    case "spikes_pop":
-      return { solids: [floor], traps: [new PopSpikes(x + 10, 480, 70, R(x - 50, 330, 20, 150), { delay: 0.04 })] };
-    case "block_fall":
-      return { solids: [floor], traps: [new FallBlock(R(x - 72, 40, 64, 42), R(x - 90, 200, 90, 280), { shakeTime: 0.35 })] };
-    case "ceiling_spikes":
-      return { solids: [floor], traps: [new PopSpikes(x, 330, SLOT_W, R(x, 300, SLOT_W, 100), { dir: "down", size: 44 })] };
-    default:
-      return { solids: [floor], traps: [] };
+// ================================================================ LOOK: stone, background, torches, light
+let stonePattern = null, stoneHue = null;
+function setStoneHue(hue) {
+  if (stoneHue === hue && stonePattern) return;
+  stoneHue = hue;
+  const t = document.createElement("canvas");
+  t.width = 96; t.height = 48;
+  const c = t.getContext("2d");
+  c.fillStyle = `hsl(${hue}, 10%, 9%)`;                 // mortar
+  c.fillRect(0, 0, 96, 48);
+  for (let row = 0; row < 2; row++) {
+    for (let i = -1; i < 3; i++) {
+      const x = i * 48 + (row ? 24 : 0), y = row * 24;
+      const l = 22 + Math.random() * 7;
+      c.fillStyle = `hsl(${hue}, 12%, ${l}%)`;
+      c.fillRect(x + 1, y + 1, 46, 22);
+      c.fillStyle = `hsla(${hue}, 20%, 70%, 0.10)`;     // top edge of each brick
+      c.fillRect(x + 1, y + 1, 46, 2);
+      c.fillStyle = "rgba(0,0,0,0.18)";
+      c.fillRect(x + 1, y + 19, 46, 4);
+    }
   }
+  stonePattern = ctx.createPattern(t, "repeat");
+}
+// Every floor, ledge and wall is drawn with this, including floors that are secretly traps.
+function drawStone(x, y, w, h) {
+  if (!stonePattern) setStoneHue(30);
+  ctx.fillStyle = stonePattern;
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = `hsl(${stoneHue}, 18%, 44%)`;
+  ctx.fillRect(x, y, w, 3);
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.fillRect(x, y + 3, w, 3);
 }
 
-// Fixed tricks per room: the hand-made Trap Adventure-style gags the AI never touches.
-const ROOM_EXTRAS = {
-  1: () => ({ traps: [new Note(215, 430, "just walk to the door :)")] }),
-  2: () => ({ traps: [new PopSpikes(828, 480, 40, R(806, 330, 8, 150), { delay: 0.03 }), new Note(470, 300, "nearly there!")] }),
-  3: () => ({ traps: [new FakeDoor(816, 416, { label: "EXIT" }), new Note(484, 280, "the exit is right there")] }),
-  4: () => ({ traps: [new InvertZone(R(440, 0, 90, 480)), new Note(485, 300, "?thgir ro tfel", { size: 14 })] }),
-  5: () => ({
-    door: new Door([{ x: 884, y: 416 }, { x: 14, y: 416 }], { fleeDist: 105 }),
-    traps: [new Note(480, 250, "the Warden's door does not like visitors", { size: 14 })],
-  }),
-};
+const bgCache = {};
+function roomBackground(id, hue) {
+  if (bgCache[id]) return bgCache[id];
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const b = c.getContext("2d");
+  const g = b.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, `hsl(${hue}, 22%, 9%)`);
+  g.addColorStop(1, `hsl(${hue}, 18%, 4%)`);
+  b.fillStyle = g;
+  b.fillRect(0, 0, W, H);
+  for (let y = 0; y < H; y += 30) {                        // back wall bricks
+    const off = (y / 30) % 2 ? 30 : 0;
+    for (let x = -60; x < W; x += 60) {
+      const l = 9 + Math.random() * 5;
+      b.fillStyle = `hsla(${hue}, 14%, ${l}%, 0.9)`;
+      b.fillRect(x + off + 2, y + 2, 56, 26);
+    }
+  }
+  b.strokeStyle = `hsla(${hue}, 8%, 30%, 0.5)`;            // hanging chains
+  b.lineWidth = 2;
+  for (const cx of [130 + Math.random() * 80, 560 + Math.random() * 120]) {
+    const len = 80 + Math.random() * 90;
+    for (let y = 24; y < len; y += 11) { b.beginPath(); b.ellipse(cx, y, 3.5, 6, 0, 0, Math.PI * 2); b.stroke(); }
+  }
+  const wx = 330 + Math.random() * 300, wy = 70;           // a barred window
+  b.fillStyle = `hsla(${hue}, 40%, 30%, 0.25)`;
+  b.fillRect(wx, wy, 70, 56);
+  b.fillStyle = `hsla(${hue}, 10%, 6%, 0.9)`;
+  for (let i = 0; i < 5; i++) b.fillRect(wx + 6 + i * 14, wy, 5, 56);
+  const v = b.createRadialGradient(W / 2, H / 2, 120, W / 2, H / 2, 620);
+  v.addColorStop(0, "rgba(0,0,0,0)");
+  v.addColorStop(1, "rgba(0,0,0,0.55)");
+  b.fillStyle = v;
+  b.fillRect(0, 0, W, H);
+  return (bgCache[id] = c);
+}
 
-function buildRoom(roomId, layout) {
-  const solids = [floorSeg(0, SLOT_X.s1), wallL(), wallR()];
-  const traps = [];
-  const xs = Object.entries(SLOT_X);
-  xs.forEach(([id, x], i) => {
-    const s = buildSlot(layout[id], x);
-    solids.push(...s.solids);
-    traps.push(...s.traps);
-    const next = i + 1 < xs.length ? xs[i + 1][1] : W;
-    solids.push(floorSeg(x + SLOT_W, next));          // safe pad between slots
-  });
-  const extra = ROOM_EXTRAS[roomId] ? ROOM_EXTRAS[roomId]() : {};
-  return {
-    spawn: { x: 50, y: 440 },
-    door: extra.door || new Door([{ x: 884, y: 416 }]),
-    solids,
-    traps: [...traps, ...(extra.traps || [])],
+function drawTorch(x, y, t, i) {
+  const f = 1 + Math.sin(t * 13 + i * 2) * 0.08 + Math.sin(t * 7.3 + i) * 0.06;
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  const g = ctx.createRadialGradient(x, y, 0, x, y, 140 * f);
+  g.addColorStop(0, "rgba(255,150,60,0.32)");
+  g.addColorStop(1, "rgba(255,120,40,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(x - 150, y - 150, 300, 300);
+  ctx.restore();
+  ctx.fillStyle = "#3a2a20";
+  ctx.fillRect(x - 3, y + 2, 6, 18);
+  ctx.fillStyle = "#ff9a3c";
+  ctx.beginPath();
+  ctx.moveTo(x - 6, y + 4);
+  ctx.quadraticCurveTo(x, y - 20 * f, x + 6, y + 4);
+  ctx.fill();
+  ctx.fillStyle = "#ffe08a";
+  ctx.beginPath();
+  ctx.moveTo(x - 3, y + 4);
+  ctx.quadraticCurveTo(x, y - 9 * f, x + 3, y + 4);
+  ctx.fill();
+}
+
+// Darkness with holes of light at the torches and around the player (bigger with the lantern).
+const lightCv = document.createElement("canvas");
+lightCv.width = W; lightCv.height = H;
+const lctx = lightCv.getContext("2d");
+function drawLighting(level, player, lantern, t) {
+  lctx.globalCompositeOperation = "source-over";
+  lctx.clearRect(0, 0, W, H);
+  lctx.fillStyle = "rgba(4,2,8,0.5)";
+  lctx.fillRect(0, 0, W, H);
+  lctx.globalCompositeOperation = "destination-out";
+  const hole = (x, y, r) => {
+    const g = lctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, "rgba(0,0,0,1)");
+    g.addColorStop(0.6, "rgba(0,0,0,0.7)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    lctx.fillStyle = g;
+    lctx.fillRect(x - r, y - r, r * 2, r * 2);
   };
+  (level.torches || []).forEach(([x, y], i) => hole(x, y, 170 + Math.sin(t * 9 + i) * 6));
+  if (player) hole(player.x + player.w / 2, player.y + player.h / 2, lantern ? 300 : 170);
+  ctx.drawImage(lightCv, 0, 0);
 }
 
-const DEATH_LINES = [
-  "OUCH.", "LOL.", "SKILL ISSUE.", "SO CLOSE.", "AGAIN?", "PERFECTLY PLANNED.",
-  "YOU FELL FOR IT.", "THE TRAP MASTER LAUGHS.", "CLASSIC.", "WHO PUT THAT THERE?",
-  "OOPS.", "I SAW THAT COMING.", "THAT ONE'S ON YOU.", "HE-HE.", "NOTED.",
-];
-const ORDINAL = ["", "", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH", "9TH"];
+// With the lantern, every armed slot trap and hidden trick in the room is outlined.
+function drawLanternMarks(g) {
+  ctx.save();
+  ctx.font = `800 11px ${FONT}`;
+  ctx.textAlign = "center";
+  const mark = (x, y, w, label) => {
+    ctx.strokeStyle = "rgba(255,210,94,0.9)";
+    ctx.setLineDash([6, 5]);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y - 46, w, 46);
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(255,210,94,0.95)";
+    ctx.fillText(label, x + w / 2, y - 52);
+  };
+  for (const [id, sl] of Object.entries(g.roomDef.slots)) {
+    const type = g.layout[id];
+    if (type && type !== "none") mark(sl.x, sl.y, sl.w, TrapRules.TRAP_TYPES[type].label.toUpperCase());
+  }
+  for (const t of g.level.traps) {
+    if (!t.hidden) continue;
+    if (t instanceof Crusher) mark(t.x, t.floorY || 480, t.w, "CRUSHER");
+    else if (t instanceof PowerUp) { if (!t.taken()) mark(t.x - 16, t.y + 16, 32, "BOMB"); }
+    else if (t instanceof Spring) mark(t.x, t.y, t.w, "LAUNCHER");
+    else mark(t.x, t.y + t.h, t.w, "FAKE");
+  }
+  ctx.restore();
+}
+
+function wrapText(text, maxW) {
+  const words = String(text).split(" ");
+  const lines = [];
+  let cur = "";
+  for (const w of words) {
+    const test = cur ? cur + " " + w : w;
+    if (ctx.measureText(test).width > maxW && cur) { lines.push(cur); cur = w; } else cur = test;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+// The Trap Master's eye (roast bubble).
+function drawEye(x, y, r, t) {
+  const blink = (t % 4) > 3.85 ? 0.15 : 1;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = "#ff5a3c";
+  ctx.beginPath(); ctx.ellipse(0, 0, r * 1.5, r * blink, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#1a0605";
+  ctx.beginPath(); ctx.ellipse(Math.sin(t * 1.3) * r * 0.4, 0, r * 0.28, r * 0.85 * blink, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
 
 // ================================================================ GAME
+const ORDINAL = ["", "", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH", "9TH"];
+const HEADLINES = ["OUCH.", "DEAD.", "CLASSIC.", "NOPE.", "SPLAT.", "OOPS.", "LOL."];
+const CAUSE_HEADLINE = { fake_door: "WRONG DOOR.", troll_spring: "BOING.", mimic: "KABOOM.", giveup: "GAVE UP.", pit: "FELL.", trap_crusher: "SO CLOSE." };
+
 const Game = {
   state: "menu",
   levelIndex: 0,          // 0-based index into TrapRules.ROOMS
@@ -1248,31 +1374,63 @@ const Game = {
   wipeNext: null,
   time: 0,
 
-  // --- TRAPMIND run state
-  run: null,              // { score, time, deaths, rebuildsTotal, rooms: [] }
+  // --- run state
+  run: null,              // { score, time, deaths, rebuildsTotal, shards, rooms: [] }
+  diffId: "normal",
+  D: TrapRules.DIFFICULTY.normal,
   lives: 3,
   layout: null,           // current trap layout for this room
   rebuilds: 0,            // rebuilds in the current room
   roomTime: 0,
+  roomDeaths: 0,
+  lifeT: 0,               // seconds alive this life
   verdict: null,          // the Trap Master's last rebuild message
+  shardsGot: new Set(),
+  powerGot: new Set(),
+  shield: false,
+  lantern: false,
+  invuln: 0,
+  roast: null,            // { text, ai, t } speech bubble
+  intro: null,            // room title card
+  tally: null,            // room-clear score card
+  nextPlan: null,         // the AI's plan for the next room (arrives during the tally)
+  lastTelemetry: null,
 
   get roomDef() { return TrapRules.ROOMS[this.levelIndex]; },
+  get isLastRoom() { return this.levelIndex + 1 >= TrapRules.ROOMS.length; },
 
   shake(amt, t) { this.shakeAmt = Math.max(this.shakeAmt, amt); this.shakeT = Math.max(this.shakeT, t); },
 
-  newRun() {
-    this.run = { score: 0, time: 0, deaths: 0, rebuildsTotal: 0 };
+  newRun(diffId) {
+    this.diffId = TrapRules.DIFFICULTY[diffId] ? diffId : "normal";
+    this.D = TrapRules.difficultyById(this.diffId);
+    this.run = { score: 0, time: 0, deaths: 0, rebuildsTotal: 0, shards: 0, rooms: [] };
+    this.lastTelemetry = null;
   },
 
-  // Enter a room fresh: default hand-made layout, full lives, fresh telemetry.
-  enterRoom(i) {
+  // Enter a room fresh: the armed layout, full lives, fresh telemetry.
+  enterRoom(i, plan) {
     this.levelIndex = i;
-    this.layout = { ...this.roomDef.defaultLayout };
+    const def = this.roomDef;
+    if (!plan) plan = this.lastTelemetry
+      ? TrapMasterClient.localArm(def.id, this.lastTelemetry, this.diffId)
+      : { layout: { ...def.defaultLayout }, line: def.tagline };
+    this.layout = { ...plan.layout };
     this.lives = TrapRules.LIVES_PER_ROOM;
     this.rebuilds = 0;
     this.roomTime = 0;
-    Telemetry.startRoom(this.roomDef.id);
+    this.roomDeaths = 0;
+    this.shardsGot = new Set();
+    this.powerGot = new Set();
+    this.shield = false;
+    this.lantern = false;
+    this.roastsAsked = false;
+    this.roast = null;
+    this.tally = null;
+    Roasts.clearAiPack();
+    Telemetry.startRoom(def.id);
     this.loadLevel(i);
+    this.intro = { num: i + 1, title: def.name, line: plan.line || def.tagline, ai: !!plan.ai, t: 0 };
   },
 
   // (Re)build the current room from this.layout. Called on every respawn: the traps stay the same.
@@ -1280,8 +1438,9 @@ const Game = {
     this.levelIndex = i;
     const def = this.roomDef;
     this.flags = {};
-    this.level = buildRoom(def.id, this.layout);
+    this.level = buildRoom(def.id, this.layout, this.D);
     this.level.name = def.name;
+    setStoneHue(this.level.hue);
     this.spawnPlayer();
     stains = [];
     particles.length = 0;
@@ -1293,6 +1452,8 @@ const Game = {
   spawnPlayer() {
     const s = this.level.spawn;
     Telemetry.newLife();
+    this.lifeT = 0;
+    this.invuln = 0;
     this.player = {
       x: s.x, y: s.y, w: 26, h: 32,
       vx: 0, vy: 0,
@@ -1303,38 +1464,82 @@ const Game = {
 
   // R = give up this life (counts as a death, so it can't be used to dodge a rebuild).
   restartLevel(manual = false) {
-    if (manual && this.state === "play") { const p = this.player; this.die(p.x + p.w / 2, p.y + p.h / 2, true); }
+    if (manual && this.state === "play") { const p = this.player; this.die(p.x + p.w / 2, p.y + p.h / 2, true, "giveup"); }
   },
 
-  die(x, y, quiet = false) {
+  // Lethal contact. A shield absorbs one hit (not falling into the void).
+  hurt(x, y, cause, trap) {
+    if (this.invuln > 0) return;
+    if (this.shield && cause !== "pit") {
+      this.shield = false;
+      this.invuln = 1.2;
+      if (trap && trap.onHit) trap.onHit();
+      AudioFX.poof();
+      spawnPoof(x, y);
+      this.shake(5, 0.2);
+      this.say(Roasts.shieldLine(), false);
+      updateRunHud();
+      return;
+    }
+    if (trap && trap.onHit) trap.onHit();
+    this.die(x, y, false, cause);
+  },
+
+  die(x, y, quiet = false, cause = "trap") {
     if (this.state !== "play") return;
     this.deaths++;
     this.run.deaths++;
+    this.roomDeaths++;
     this.lives--;
     saveProgress();
-    updateDeathHud();
     updateRunHud();
-    const hit = Telemetry.onDeath(x);
+    const hit = Telemetry.onDeath(x, y, cause);
     AudioFX.death();
     if (!quiet) { spawnBlood(x, y); addStain(x, Math.min(y + 20, 478)); }
     this.shake(9, 0.3);
     this.state = "dead";
     this.deathT = 0;
-    // Same spot again? Call it out, Trap Adventure style.
-    const slotType = hit && this.layout[hit.slot];
-    if (hit && hit.count >= 2 && slotType && slotType !== "none" && hit.count < ORDINAL.length) {
-      this.deathLine = `${ORDINAL[hit.count]} TIME. SAME ${Telemetry.labelOf(slotType).toUpperCase()}.`;
-    } else {
-      this.deathLine = DEATH_LINES[Math.floor(Math.random() * DEATH_LINES.length)];
-    }
+    // Same slot again? Call it out, Trap Adventure style.
+    if (hit && hit.slot !== "base" && hit.count >= 2 && hit.count < ORDINAL.length) this.deathLine = `${ORDINAL[hit.count]} TIME.`;
+    else this.deathLine = CAUSE_HEADLINE[cause] || HEADLINES[Math.floor(Math.random() * HEADLINES.length)];
+    // The roast.
+    const door = this.level.door.pos;
+    const nearDoor = Math.hypot(x - (door.x + 19), y - (door.y + 32)) < 170;
+    const r = Roasts.pick({ cause, count: hit ? hit.causeCount : 1, alive: this.lifeT, nearDoor, room: this.roomDef.name, deathsInRoom: this.roomDeaths });
+    this.say(r.text, r.ai);
+    // After the first death in a room, ask the AI for roasts written about this player.
+    if (!this.roastsAsked) { this.roastsAsked = true; TrapMasterClient.roasts(this.roomDef.id, Telemetry.summary(), this.diffId); }
   },
 
-  // Out of lives: the Trap Master redesigns the room (or wins, after MAX_REBUILDS).
+  say(text, ai) { this.roast = { text, ai, t: 0 }; },
+
+  collectShard(s) {
+    this.shardsGot.add(s.id);
+    this.run.shards++;
+    AudioFX.coin();
+    for (let i = 0; i < 12; i++) {
+      const a = rand(0, Math.PI * 2), v = rand(40, 160);
+      particles.push({ x: s.x, y: s.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: rand(1.5, 3.5), life: rand(0.3, 0.6), t: 0, color: "#7ee6ff", grav: false });
+    }
+    updateRunHud();
+  },
+
+  takePowerUp(p) {
+    this.powerGot.add(p.id);
+    AudioFX.power();
+    spawnPoof(p.x, p.y);
+    if (p.kind === "shield") { this.shield = true; this.say("A shield? Fine. It blocks ONE hit.", false); }
+    if (p.kind === "lantern") { this.lantern = true; this.say("Lantern lit. Now you can see my work. Still can't dodge it.", false); }
+    updateRunHud();
+  },
+
+  // Out of lives: the Trap Master redesigns the room (or wins, after its last rebuild).
   async outOfLives() {
-    if (this.rebuilds >= TrapRules.MAX_REBUILDS) { this.state = "gameover"; showEnd(false); return; }
+    if (this.rebuilds >= this.D.rebuilds) { this.state = "gameover"; showEnd(false); return; }
     this.state = "rebuilding";
     showVerdict({ thinking: true });
-    const result = await TrapMasterClient.rebuild(this.roomDef.id, this.layout, Telemetry.summary(), this.rebuilds);
+    const before = { ...this.layout };
+    const result = await TrapMasterClient.rebuild(this.roomDef.id, this.layout, Telemetry.summary(), this.rebuilds, this.diffId);
     if (this.state !== "rebuilding") return;          // player quit to menu meanwhile
     this.rebuilds++;
     this.run.rebuildsTotal++;
@@ -1342,7 +1547,7 @@ const Game = {
     this.layout = result.layout;
     this.lives = TrapRules.LIVES_PER_ROOM;
     this.state = "verdict";
-    showVerdict(result);
+    showVerdict(result, before);
   },
 
   // Called when the player dismisses the verdict screen.
@@ -1357,10 +1562,20 @@ const Game = {
     this.state = "win";
     this.winT = 0;
     AudioFX.win();
-    // Score: clear bonus + speed bonus + lives left + "outsmarted the AI" bonus.
-    const pts = 500 + Math.max(0, Math.round(300 - this.roomTime * 5)) + this.lives * 150 + (this.rebuilds > 0 ? 250 : 0);
-    this.run.score += pts;
-    this.lastRoomPts = pts;
+    const def = this.roomDef;
+    const sc = TrapRules.roomScore({
+      roomIndex: this.levelIndex, time: this.roomTime, par: def.par, lives: this.lives,
+      deaths: this.roomDeaths, shards: this.shardsGot.size, rebuilds: this.rebuilds, diff: this.diffId,
+    });
+    this.run.score += sc.total;
+    this.run.rooms.push({ id: def.id, score: sc.total, deaths: this.roomDeaths, time: this.roomTime });
+    this.tally = { ...sc, shards: this.shardsGot.size, lives: this.lives, t: 0 };
+    this.lastTelemetry = Telemetry.summary();
+    this.nextPlan = null;
+    if (!this.isLastRoom) {
+      const nextId = TrapRules.ROOMS[this.levelIndex + 1].id;
+      TrapMasterClient.arm(nextId, this.lastTelemetry, this.diffId).then((p) => { this.nextPlan = p; });
+    }
     updateRunHud();
     const done = getDone();
     done[this.levelIndex] = true;
@@ -1374,6 +1589,8 @@ const Game = {
     this.shakeT = Math.max(0, this.shakeT - dt);
     if (this.shakeT <= 0) this.shakeAmt = 0;
     updateParticles(dt);
+    if (this.roast) this.roast.t += dt;
+    if (this.intro) { this.intro.t += dt; if (this.intro.t > 3.2) this.intro = null; }
 
     if (this.wipeDir !== 0) {
       this.wipe += this.wipeDir * dt * 3;
@@ -1390,6 +1607,8 @@ const Game = {
     if (this.state === "play") {
       this.roomTime += dt;
       this.run.time += dt;
+      this.lifeT += dt;
+      this.invuln = Math.max(0, this.invuln - dt);
       this.updatePlay(dt);
       updateTimerHud();
     } else if (this.state === "dead") {
@@ -1402,12 +1621,15 @@ const Game = {
       }
     } else if (this.state === "win") {
       this.winT += dt;
-      if (this.winT > 0.9) {
+      if (this.tally) this.tally.t += dt;
+      // Leave once the score card has been seen AND the AI has armed the next room (max 5 s).
+      const ready = this.isLastRoom || this.nextPlan || this.winT > 5;
+      if (this.winT > 2.6 && ready) {
         this.state = "betweenLevels";
-        if (this.levelIndex + 1 >= TrapRules.ROOMS.length) {
-          this.startWipe(() => showEnd(true));
-        } else {
-          this.startWipe(() => { this.enterRoom(this.levelIndex + 1); this.state = "play"; });
+        if (this.isLastRoom) this.startWipe(() => showEnd(true));
+        else {
+          const plan = this.nextPlan;
+          this.startWipe(() => { this.enterRoom(this.levelIndex + 1, plan); this.state = "play"; });
         }
       }
     }
@@ -1425,6 +1647,7 @@ const Game = {
 
     for (const t of this.level.traps) t.update(dt, this);
     this.level.door.update(dt, this);
+    if (this.state !== "play") return;
 
     let dir = 0;
     if (heldLeft()) dir -= 1;
@@ -1485,21 +1708,22 @@ const Game = {
     }
     p.squash = Math.max(0, p.squash - dt);
 
+    // squashed inside something solid (a crusher head, a landed block)
     for (const s of solids) {
       if (aabb(R(p.x + 4, p.y + 4, p.w - 8, p.h - 8), s)) {
-        this.die(p.x + p.w / 2, p.y + p.h / 2);
+        this.die(p.x + p.w / 2, p.y + p.h / 2, false, "crusher");
         return;
       }
     }
 
     for (const t of this.level.traps) {
       for (const k of t.kills()) {
-        if (aabb(p, k)) { this.die(p.x + p.w / 2, p.y + p.h / 2); return; }
+        if (aabb(p, k)) { this.hurt(p.x + p.w / 2, p.y + p.h / 2, t.cause || "trap", t); return; }
       }
     }
 
     if (p.y > H + 40) {
-      this.die(p.x + p.w / 2, H, true);
+      this.die(p.x + p.w / 2, H, true, "pit");
       return;
     }
 
@@ -1518,16 +1742,16 @@ const Game = {
       ctx.translate(rand(-this.shakeAmt, this.shakeAmt), rand(-this.shakeAmt, this.shakeAmt));
     }
 
+    if (!this.level) {
+      ctx.drawImage(roomBackground(0, 28), 0, 0);
+      [[120, 300], [480, 160], [840, 300]].forEach(([x, y], i) => drawTorch(x, y, this.time, i));
+    }
     if (this.level) {
-      ctx.strokeStyle = theme.grid;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let x = 0; x <= W; x += 48) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
-      for (let y = 0; y <= H; y += 48) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
-      ctx.stroke();
+      ctx.drawImage(roomBackground(this.roomDef.id, this.level.hue), 0, 0);
+      (this.level.torches || []).forEach(([x, y], i) => drawTorch(x, y, this.time, i));
 
       ctx.save();
-      ctx.globalAlpha = 0.55;
+      ctx.globalAlpha = 0.6;
       ctx.fillStyle = theme.blood;
       for (const s of stains) {
         ctx.beginPath();
@@ -1538,47 +1762,36 @@ const Game = {
 
       this.level.door.draw();
 
-      ctx.fillStyle = theme.ink;
       for (const s of this.level.solids) {
-        if (s.x < -20 || s.x > W) continue;
-        ctx.fillRect(s.x, s.y, s.w, s.h);
+        if (s.x + s.w < 0 || s.x > W) continue;
+        drawStone(s.x, s.y, s.w, s.h);
       }
 
       for (const t of this.level.traps) t.draw();
+      if (this.lantern) drawLanternMarks(this);
 
       if (this.state === "play" || this.state === "win" || this.state === "betweenLevels") this.drawPlayer();
 
       drawParticles();
-
-      // vignette
-      const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.34, W / 2, H / 2, H * 0.95);
-      vg.addColorStop(0, "rgba(0,0,0,0)");
-      vg.addColorStop(1, theme.vignette);
-      ctx.fillStyle = vg;
-      ctx.fillRect(0, 0, W, H);
+      drawLighting(this.level, this.state === "play" ? this.player : null, this.lantern, this.time);
 
       if (this.state === "dead" || this.state === "respawning") {
         const a = clamp(this.deathT * 4, 0, 1);
         ctx.globalAlpha = a;
         ctx.fillStyle = theme.danger;
-        ctx.font = `900 ${this.deathLine.length > 16 ? 40 : 58}px ${FONT}`;
+        ctx.font = `900 ${this.deathLine.length > 12 ? 50 : 64}px ${FONT}`;
         ctx.textAlign = "center";
         const wob = Math.sin(this.time * 30) * 2 * (1 - this.deathT);
-        ctx.fillText(this.deathLine, W / 2 + wob, H / 2 - 30);
+        ctx.shadowColor = "rgba(0,0,0,0.8)";
+        ctx.shadowBlur = 14;
+        ctx.fillText(this.deathLine, W / 2 + wob, H / 2 - 10);
+        ctx.shadowBlur = 0;
         ctx.globalAlpha = 1;
       }
 
-      if (this.state === "win" || this.state === "betweenLevels") {
-        const a = clamp(this.winT * 5, 0, 1);
-        ctx.globalAlpha = a;
-        ctx.fillStyle = theme.accent;
-        ctx.font = `900 52px ${FONT}`;
-        ctx.textAlign = "center";
-        ctx.fillText(this.levelIndex + 1 >= TrapRules.ROOMS.length ? "WHAT?!" : "FINE. NEXT.", W / 2, H / 2 - 40);
-        ctx.font = `700 22px ${FONT}`;
-        ctx.fillText(`+${this.lastRoomPts || 0}`, W / 2, H / 2);
-        ctx.globalAlpha = 1;
-      }
+      if ((this.state === "win" || this.state === "betweenLevels") && this.tally) this.drawTally();
+      if (this.intro && this.state === "play") this.drawIntro();
+      if (this.roast && this.roast.t < 3.6) this.drawRoast();
     }
     ctx.restore();
 
@@ -1593,14 +1806,105 @@ const Game = {
     }
   },
 
+  // The Trap Master's speech bubble (death roasts and comments).
+  drawRoast() {
+    const r = this.roast;
+    const a = clamp(Math.min(r.t * 6, (3.6 - r.t) * 3), 0, 1);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.font = `700 19px ${FONT}`;
+    const lines = wrapText(r.text, 560);
+    const w = Math.min(700, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 110);
+    const h = 26 + lines.length * 24;
+    const x = W / 2 - w / 2, y = 84 - (1 - a) * 10;
+    ctx.fillStyle = "rgba(14,8,12,0.92)";
+    roundRect(x, y, w, h, 14); ctx.fill();
+    ctx.strokeStyle = "rgba(255,90,60,0.75)";
+    ctx.lineWidth = 2;
+    roundRect(x, y, w, h, 14); ctx.stroke();
+    drawEye(x + 34, y + h / 2, 9, this.time);
+    ctx.fillStyle = "#f3e6d4";
+    ctx.textAlign = "left";
+    lines.forEach((l, i) => ctx.fillText(l, x + 64, y + 30 + i * 24));
+    if (r.ai) {
+      ctx.font = `800 10px ${FONT}`;
+      ctx.fillStyle = "#7ee6ff";
+      ctx.fillText("AI", x + w - 26, y + 16);
+    }
+    ctx.restore();
+  },
+
+  drawIntro() {
+    const t = this.intro.t;
+    const a = clamp(Math.min(t * 3, (3.2 - t) * 2), 0, 1);
+    ctx.save();
+    ctx.globalAlpha = a;
+    const y = H / 2 - 70;
+    const g = ctx.createLinearGradient(0, y, 0, y + 140);
+    g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.25, "rgba(0,0,0,0.75)");
+    g.addColorStop(0.75, "rgba(0,0,0,0.75)"); g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, y, W, 140);
+    ctx.textAlign = "center";
+    ctx.fillStyle = theme.accent;
+    ctx.font = `800 14px ${FONT}`;
+    ctx.fillText(`ROOM ${this.intro.num} / ${TrapRules.ROOMS.length}  ·  ${this.D.label}`, W / 2, y + 38);
+    ctx.fillStyle = "#f3e6d4";
+    ctx.font = `900 46px ${FONT}`;
+    ctx.fillText(this.intro.title, W / 2 + (1 - a) * 30, y + 84);
+    ctx.font = `italic 600 17px ${FONT}`;
+    ctx.fillStyle = "#ffb09a";
+    ctx.fillText(`“${this.intro.line}”${this.intro.ai ? "  · AI" : ""}`, W / 2, y + 114);
+    ctx.restore();
+  },
+
+  drawTally() {
+    const t = this.tally;
+    const a = clamp(t.t * 4, 0, 1);
+    const rows = [
+      ["Room cleared", t.parts.clear], ["Speed bonus", t.parts.speed], [`Lives left × ${t.lives}`, t.parts.lives],
+      ["Flawless", t.parts.flawless], [`Soul shards ${t.shards}/3`, t.parts.shards], ["Beat the rebuild", t.parts.outsmarted],
+    ].filter((r) => r[1] > 0);
+    ctx.save();
+    ctx.globalAlpha = a;
+    const w = 380, h = 110 + rows.length * 26, x = W / 2 - w / 2, y = H / 2 - h / 2 - 10;
+    ctx.fillStyle = "rgba(14,8,12,0.94)";
+    roundRect(x, y, w, h, 18); ctx.fill();
+    ctx.strokeStyle = "rgba(255,179,71,0.6)"; ctx.lineWidth = 2;
+    roundRect(x, y, w, h, 18); ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.fillStyle = theme.accent;
+    ctx.font = `900 30px ${FONT}`;
+    ctx.fillText(this.isLastRoom ? "WHAT?! YOU'RE OUT." : "FINE. NEXT ROOM.", W / 2, y + 42);
+    ctx.font = `600 16px ${FONT}`;
+    rows.forEach(([label, v], i) => {
+      const show = clamp((t.t - 0.25 - i * 0.18) * 5, 0, 1);
+      ctx.globalAlpha = a * show;
+      ctx.textAlign = "left"; ctx.fillStyle = "#d9cdb8"; ctx.fillText(label, x + 34, y + 78 + i * 26);
+      ctx.textAlign = "right"; ctx.fillStyle = "#f3e6d4"; ctx.fillText(`+${v}`, x + w - 34, y + 78 + i * 26);
+    });
+    ctx.globalAlpha = a;
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#7ee6ff";
+    ctx.font = `900 22px ${FONT}`;
+    const mult = this.D.scoreMult !== 1 ? `  (×${this.D.scoreMult} ${this.D.label})` : "";
+    ctx.fillText(`+${t.total}${mult}`, W / 2, y + h - 22);
+    if (!this.isLastRoom && !this.nextPlan && this.winT > 2.6) {
+      ctx.font = `italic 13px ${FONT}`;
+      ctx.fillStyle = "#ffb09a";
+      ctx.fillText("the Trap Master is arming the next room...", W / 2, y + h + 22);
+    }
+    ctx.restore();
+  },
+
   drawPlayer() {
     const p = this.player;
+    if (this.invuln > 0 && Math.floor(this.time * 16) % 2) return;
     const squashY = p.squash > 0 ? 1 - p.squash * 2.2 : 1;
     const stretchY = !p.grounded ? clamp(1 + Math.abs(p.vy) / 2600, 1, 1.18) : squashY;
     const sx = 1 / stretchY;
     const cx = p.x + p.w / 2, by = p.y + p.h;
 
-    // ground shadow
     if (p.grounded) {
       ctx.save();
       ctx.globalAlpha = 0.5;
@@ -1614,25 +1918,40 @@ const Game = {
     ctx.save();
     ctx.translate(cx, by);
     ctx.scale(sx, stretchY);
-
-    ctx.fillStyle = theme.ink;
-    roundRect(-p.w / 2, -p.h, p.w, p.h, 7);
+    // the prisoner: striped jumpsuit, round eyes
+    ctx.fillStyle = "#f1e7d2";
+    roundRect(-p.w / 2, -p.h, p.w, p.h, 8);
     ctx.fill();
-
+    ctx.save();
+    roundRect(-p.w / 2, -p.h, p.w, p.h, 8);
+    ctx.clip();
+    ctx.fillStyle = "#2b2230";
+    for (let i = 0; i < 3; i++) ctx.fillRect(-p.w / 2, -p.h + 18 + i * 6, p.w, 3);
+    ctx.restore();
     const lookX = p.face * 3;
     const lookY = clamp(p.vy / 700, -2.5, 2.5);
-    ctx.fillStyle = theme.paper;
+    ctx.fillStyle = "#ffffff";
     ctx.beginPath();
-    ctx.ellipse(-5 + lookX, -p.h + 11, 4.6, 5.6, 0, 0, Math.PI * 2);
-    ctx.ellipse(6 + lookX, -p.h + 11, 4.6, 5.6, 0, 0, Math.PI * 2);
+    ctx.ellipse(-5 + lookX, -p.h + 10, 4.6, 5.4, 0, 0, Math.PI * 2);
+    ctx.ellipse(6 + lookX, -p.h + 10, 4.6, 5.4, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = theme.ink;
+    ctx.fillStyle = "#1a1220";
     ctx.beginPath();
-    ctx.arc(-5 + lookX + p.face * 1.4, -p.h + 11 + lookY, 2, 0, Math.PI * 2);
-    ctx.arc(6 + lookX + p.face * 1.4, -p.h + 11 + lookY, 2, 0, Math.PI * 2);
+    ctx.arc(-5 + lookX + p.face * 1.4, -p.h + 10 + lookY, 2.1, 0, Math.PI * 2);
+    ctx.arc(6 + lookX + p.face * 1.4, -p.h + 10 + lookY, 2.1, 0, Math.PI * 2);
     ctx.fill();
-
     ctx.restore();
+
+    if (this.shield) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(108,184,255,0.85)";
+      ctx.fillStyle = "rgba(108,184,255,0.12)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, p.y + p.h / 2, 26 + Math.sin(this.time * 6) * 1.5, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
 
     if (p.grounded && Math.abs(p.vx) > 180 && Math.random() < 0.25) {
       spawnDust(p.x + p.w / 2 - p.face * 10, p.y + p.h, 1);
@@ -1656,21 +1975,39 @@ function getDone() {
 }
 function saveProgress() { localStorage.setItem("tm_deaths", Game.deaths); }
 function loadProgress() { Game.deaths = parseInt(localStorage.getItem("tm_deaths")) || 0; }
-function getBest() {
-  try { return JSON.parse(localStorage.getItem("tm_best")) || null; } catch { return null; }
+// Local leaderboard: the top 8 runs on this device.
+function getScores() {
+  try { return JSON.parse(localStorage.getItem("tm_scores")) || []; } catch { return []; }
+}
+function addScore(entry) {
+  const list = [...getScores(), entry].sort((a, b) => b.score - a.score).slice(0, 8);
+  localStorage.setItem("tm_scores", JSON.stringify(list));
+  return list;
 }
 function updateDeathHud() {
   document.getElementById("hud-deaths").textContent = Game.run ? Game.run.deaths : Game.deaths;
-  document.getElementById("menu-deaths").textContent = Game.deaths;
+  const md = document.getElementById("menu-deaths");
+  if (md) md.textContent = Game.deaths;
 }
 const fmtTime = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 function updateRunHud() {
   if (!Game.run) return;
   const max = TrapRules.LIVES_PER_ROOM;
-  document.getElementById("hud-lives").textContent = "♥".repeat(Math.max(0, Game.lives)) + "♡".repeat(Math.max(0, max - Game.lives));
+  const hearts = document.getElementById("hud-lives");
+  hearts.innerHTML = "";
+  for (let i = 0; i < max; i++) {
+    const s = document.createElement("span");
+    s.className = "heart" + (i < Game.lives ? "" : " lost");
+    s.textContent = "♥";
+    hearts.appendChild(s);
+  }
   document.getElementById("hud-score").textContent = Game.run.score;
+  document.getElementById("hud-shards").textContent = `${Game.shardsGot.size}/3`;
+  document.getElementById("hud-diff").textContent = Game.D.label;
   document.getElementById("hud-rebuilds").textContent =
-    Game.rebuilds ? `rebuilt ×${Game.rebuilds}/${TrapRules.MAX_REBUILDS}` : "";
+    Game.rebuilds ? `REBUILT ${Game.rebuilds}/${Game.D.rebuilds}` : "";
+  document.getElementById("hud-shield").classList.toggle("hidden", !Game.shield);
+  document.getElementById("hud-lantern").classList.toggle("hidden", !Game.lantern);
   updateDeathHud();
 }
 function updateTimerHud() {
@@ -1679,7 +2016,8 @@ function updateTimerHud() {
 
 // ---- the Trap Master's verdict screen (shown while it thinks, then with its new plan)
 const verdictEl = document.getElementById("verdict");
-function showVerdict(v) {
+const HABIT_NAMES = { rusher: "Rusher", jumps_late: "Late jumper", hesitant: "Hesitant", jump_spammer: "Jump spammer" };
+function showVerdict(v, before) {
   verdictEl.classList.remove("hidden");
   const thinking = !!v.thinking;
   verdictEl.classList.toggle("thinking", thinking);
@@ -1687,10 +2025,37 @@ function showVerdict(v) {
     ? "Out of lives. The Trap Master is studying how you died..."
     : `“${v.taunt}”`;
   document.getElementById("verdict-reason").textContent = thinking ? "" : v.reason || "";
+  // what it learned about you
+  const hb = document.getElementById("verdict-habits");
+  hb.innerHTML = "";
+  if (!thinking) {
+    const hs = (v.habits || []).slice(0, 4);
+    if (!hs.some((h) => h.score >= 0.05)) hb.innerHTML = "<p class=\"habit-none\">You died too fast to study. It guessed.</p>";
+    else for (const h of hs) {
+      const row = document.createElement("div");
+      row.className = "habit-row";
+      row.innerHTML = `<span>${HABIT_NAMES[h.habit] || h.habit}</span><i><b style="width:${Math.round(h.score * 100)}%"></b></i><em>${Math.round(h.score * 100)}%</em>`;
+      hb.appendChild(row);
+    }
+  }
+  // what it changed
+  const ch = document.getElementById("verdict-changes");
+  ch.innerHTML = "";
+  if (!thinking && before) {
+    const label = (t) => TrapRules.TRAP_TYPES[t].label;
+    for (const [slot, t] of Object.entries(v.layout)) {
+      if (before[slot] === t) continue;
+      const li = document.createElement("li");
+      li.innerHTML = `<b>Trap spot ${slot.slice(1)}</b> ${label(before[slot])} → <span>${label(t)}</span>`;
+      ch.appendChild(li);
+    }
+  }
   document.getElementById("verdict-src").textContent = thinking ? "" :
-    (v.ai ? "rebuilt by the AI Trap Master" : "rebuilt by the Trap Master's rulebook (AI offline)") +
-    (v.sources && v.sources.length ? ` · notes: ${v.sources.join(", ")}` : "");
+    (v.ai ? `rebuilt by the AI Trap Master${v.model ? ` (${v.model})` : ""}` : "rebuilt by the Trap Master's rulebook (AI offline)") +
+    (v.sources && v.sources.length ? ` · notes used: ${v.sources.join(", ")}` : "");
   document.getElementById("verdict-btn").classList.toggle("hidden", thinking);
+  document.getElementById("verdict-left").textContent = thinking ? "" :
+    `Rebuild ${Game.rebuilds} of ${Game.D.rebuilds}. Lose this one ${Game.rebuilds >= Game.D.rebuilds ? "and the Trap Master wins." : "and it rebuilds again."}`;
   if (!thinking) AudioFX.laugh();
 }
 function hideVerdict() { verdictEl.classList.add("hidden"); }
@@ -1766,6 +2131,26 @@ function setTouchControlsVisible(v) {
   touchEl.classList.toggle("hidden", !(v && IS_TOUCH));
 }
 
+let selectedDiff = localStorage.getItem("tm_diff") || "normal";
+function selectDiff(id) {
+  selectedDiff = TrapRules.DIFFICULTY[id] ? id : "normal";
+  localStorage.setItem("tm_diff", selectedDiff);
+  document.querySelectorAll(".diff-btn").forEach((b) => b.classList.toggle("on", b.dataset.diff === selectedDiff));
+  document.getElementById("diff-blurb").textContent = TrapRules.DIFFICULTY[selectedDiff].blurb;
+}
+document.querySelectorAll(".diff-btn").forEach((b) => b.addEventListener("click", () => { AudioFX.init(); AudioFX.beep(); selectDiff(b.dataset.diff); }));
+
+function renderScores(el, highlight) {
+  const list = getScores();
+  el.innerHTML = list.length ? "" : "<li class='empty'>no runs yet. shocking.</li>";
+  list.forEach((s, i) => {
+    const li = document.createElement("li");
+    if (highlight && s.date === highlight) li.classList.add("me");
+    li.innerHTML = `<b>${i + 1}</b><span>${s.score}</span><em>${s.diff.toUpperCase()} · ${s.result}</em>`;
+    el.appendChild(li);
+  });
+}
+
 function buildLevelGrid() {
   const grid = document.getElementById("level-grid");
   grid.innerHTML = "";
@@ -1774,15 +2159,16 @@ function buildLevelGrid() {
   TrapRules.ROOMS.forEach((_, i) => { if (done[i]) unlockedUpTo = i + 1; });
   TrapRules.ROOMS.forEach((room, i) => {
     const b = document.createElement("button");
-    b.textContent = i + 1;
-    b.title = room.name;
+    b.className = "room-btn";
+    b.innerHTML = `<b>${i + 1}</b><span>${room.name.replace("THE ", "")}</span>`;
+    b.title = `${room.name}: ${room.tagline}`;
     b.disabled = i > unlockedUpTo;
     if (done[i]) b.classList.add("done");
     b.addEventListener("click", () => startGame(i));
     grid.appendChild(b);
   });
-  const best = getBest();
-  document.getElementById("menu-best").textContent = best ? `${best.score} (${best.result})` : "none yet";
+  renderScores(document.getElementById("menu-scores"));
+  selectDiff(selectedDiff);
 }
 
 function startGame(i) {
@@ -1793,7 +2179,7 @@ function startGame(i) {
   hideVerdict();
   hudEl.classList.remove("hidden");
   setTouchControlsVisible(true);
-  Game.newRun();
+  Game.newRun(selectedDiff);
   Game.enterRoom(i);
   Game.state = "play";
   Game.wipe = 1;
@@ -1809,9 +2195,11 @@ function showMenu() {
   hudEl.classList.add("hidden");
   setTouchControlsVisible(false);
   Game.state = "menu";
+  Game.level = null;
 }
 
-// End of a run: escaped (won) or the Trap Master won (game over). Saves your best score.
+// End of a run: escaped (won) or the Trap Master won (game over). Saves to the leaderboard.
+const RANKS = [[0, "Trap Food"], [1500, "Professional Victim"], [3500, "Annoying Prisoner"], [6000, "Escape Artist"], [9000, "The Trap Master's Nightmare"]];
 function showEnd(won) {
   hudEl.classList.add("hidden");
   hideVerdict();
@@ -1822,22 +2210,29 @@ function showEnd(won) {
   const roomsCleared = won ? TrapRules.ROOMS.length : Game.levelIndex;
   document.getElementById("end-title").innerHTML = won ? "YOU ESCAPED<br>THE DUNGEON" : "THE TRAP MASTER<br>WINS";
   document.getElementById("end-sub").textContent = won
-    ? (r.rebuildsTotal ? `...and you beat ${r.rebuildsTotal} of its rebuilds.` : "...it never even had to try.")
-    : `It rebuilt ${Game.roomDef.name} ${TrapRules.MAX_REBUILDS} times. You didn't adapt.`;
+    ? (r.rebuildsTotal ? `...and you beat ${r.rebuildsTotal} of its rebuilds. It is furious.` : "...it never even had to rebuild. Suspicious.")
+    : `It rebuilt ${Game.roomDef.name} ${Game.D.rebuilds} times. You didn't adapt. It did.`;
   document.getElementById("end-deaths").textContent = r.deaths;
   document.getElementById("end-score").textContent = r.score;
   document.getElementById("end-time").textContent = fmtTime(r.time);
   document.getElementById("end-rooms").textContent = `${roomsCleared}/${TrapRules.ROOMS.length}`;
-  const best = getBest();
-  const isBest = r.score > 0 && (!best || r.score > best.score);
-  if (isBest) localStorage.setItem("tm_best", JSON.stringify({ score: r.score, result: won ? "escaped" : `room ${roomsCleared + 1}` }));
-  document.getElementById("end-best").textContent = isBest ? "NEW BEST!" : best ? `best: ${best.score}` : "";
+  document.getElementById("end-shards").textContent = `${r.shards}/${TrapRules.ROOMS.length * 3}`;
+  document.getElementById("end-rank").textContent = RANKS.filter(([s]) => r.score >= s).pop()[1];
+  const prevBest = getScores()[0];
+  const isBest = r.score > 0 && (!prevBest || r.score > prevBest.score);
+  const date = Date.now();
+  if (r.score > 0) addScore({ score: r.score, diff: Game.diffId, result: won ? "escaped" : `room ${roomsCleared + 1}`, date });
+  document.getElementById("end-best").textContent = isBest ? "NEW BEST!" : prevBest ? `best: ${prevBest.score}` : "";
+  renderScores(document.getElementById("end-scores"), date);
 }
 
 document.getElementById("play-btn").addEventListener("click", () => startGame(0));
 document.getElementById("end-menu-btn").addEventListener("click", showMenu);
 document.getElementById("end-retry-btn").addEventListener("click", () => startGame(0));
 document.getElementById("verdict-btn").addEventListener("click", () => Game.resumeAfterVerdict());
+document.getElementById("hud-menu").addEventListener("click", () => {
+  if (window.confirm("Quit this run? The Trap Master will gloat.")) showMenu();
+});
 
 // ---------------------------------------------------------------- layout / overlays sizing
 function fit() {
@@ -1862,12 +2257,7 @@ addEventListener("resize", fit);
 if (window.visualViewport) window.visualViewport.addEventListener("resize", fit);
 
 // ---------------------------------------------------------------- boot
-(function initTheme() {
-  let saved = null;
-  try { saved = localStorage.getItem("fd_theme"); } catch {}
-  if (!saved) saved = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-  applyTheme(saved, false);
-})();
+applyTheme("dark", false);   // the dungeon is always dark
 wireTopbar();
 loadProgress();
 updateDeathHud();
