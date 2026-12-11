@@ -413,3 +413,66 @@ body.small-screen .room-btn { min-width: 0; }
 body:has(#menu:not(.hidden)) #rotate-hint, body:has(#verdict:not(.hidden)) #rotate-hint,
 body:has(#end-screen:not(.hidden)) #rotate-hint { display: none; }
 body:has(#verdict:not(.hidden)) #touch-controls, body:has(#end-screen:not(.hidden)) #touch-controls { display: none; }
+
+/* ================================================================ PIXEL SKIN
+   Overrides the smooth glass look: pixel fonts, square corners, hard 3px outlines and drop shadows,
+   flat colours. Matches the 320x180 pixel world drawn in game.js. */
+:root, [data-theme="dark"], [data-theme="light"] {
+  --fg: #fff3dc; --muted: #c9b9a0; --accent: #ffcc33; --accent-press: #d9a11c; --danger: #ff3b3b;
+  --panel: #1e1420; --glass: #1e1420; --line: #fff3dc; --shard: #4fd8ff;
+  --px-ink: #120c14; --px-wood: #c98a4b; --px-brick: #b8683a;
+}
+html, body, button { font-family: "Pixelify Sans", "Press Start 2P", monospace; }
+*, *::before, *::after { border-radius: 0 !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+canvas#game { image-rendering: pixelated; box-shadow: 0 0 0 4px var(--px-ink), 0 0 0 7px #fff3dc, 0 0 0 11px var(--px-ink); }
+body { background: #120c14; }
+
+/* HUD chips: little pixel plates */
+.hud-chip, .ic-btn {
+  background: var(--px-ink); color: var(--fg); border: 3px solid #fff3dc;
+  box-shadow: 3px 3px 0 rgba(0,0,0,0.55); font-weight: 700; letter-spacing: 0.02em;
+}
+.hud-chip.room b { background: var(--accent); color: var(--px-ink); }
+.hud-chip.diff { color: var(--accent); }
+.hud-chip.score { color: var(--accent); font-family: "Press Start 2P", monospace; font-size: 11px; }
+#hud-deaths { color: var(--danger); font-family: "Press Start 2P", monospace; font-size: 12px; }
+
+/* Menus: dark plate, cream border, chunky title */
+#menu { background: rgba(18, 12, 20, 0.78); }
+#verdict { background: #1e1420; }
+#end-screen { background: #1e1420; }
+.title { font-family: "Press Start 2P", monospace; letter-spacing: 0; text-shadow: 4px 4px 0 var(--px-ink); }
+.title span { color: #fff3dc; }
+.title em { color: var(--danger); font-style: normal; }
+.subtitle { color: #ffb09a; font-weight: 700; }
+.logo-eye { box-shadow: 0 0 0 3px var(--px-ink); background: #fff3dc; }
+.end-title, .verdict-taunt { font-family: "Press Start 2P", monospace; line-height: 1.5; }
+.verdict-taunt { font-size: 15px; }
+.card, .verdict-cols > div, .scores li {
+  background: var(--px-ink); border: 3px solid #fff3dc; box-shadow: 4px 4px 0 rgba(0,0,0,0.6);
+}
+.card h3, .verdict-cols h4, .grid-label, .verdict-label { font-family: "Press Start 2P", monospace; font-size: 10px; color: var(--accent); }
+
+/* Buttons: pressable pixel blocks */
+.big-btn {
+  font-family: "Press Start 2P", monospace; font-size: 14px; letter-spacing: 0;
+  background: var(--accent); color: var(--px-ink); border: 3px solid var(--px-ink);
+  box-shadow: 0 6px 0 var(--accent-press), 0 6px 0 3px var(--px-ink); transform: translateY(0);
+  transition: transform 0.05s steps(1), box-shadow 0.05s steps(1);
+}
+.big-btn:hover { background: #ffe066; }
+.big-btn:active { transform: translateY(6px); box-shadow: 0 0 0 var(--accent-press), 0 0 0 3px var(--px-ink); }
+.big-btn.ghost { background: #fff3dc; box-shadow: 0 6px 0 #c9b9a0, 0 6px 0 3px var(--px-ink); }
+.diff-btn, .room-btn {
+  background: var(--px-ink); color: var(--fg); border: 3px solid #fff3dc; box-shadow: 3px 3px 0 rgba(0,0,0,0.6);
+  font-weight: 700;
+}
+.diff-btn.on { background: var(--accent); color: var(--px-ink); }
+.diff-btn.on[data-diff="hard"] { background: var(--danger); color: #fff3dc; }
+.room-btn b { background: var(--accent); color: var(--px-ink); }
+.room-btn:disabled { opacity: 0.45; }
+
+/* touch buttons: square pixel pads */
+.tc-btn { background: rgba(18,12,20,0.75); border: 3px solid #fff3dc; color: #fff3dc; }
+.tc-btn.held, .tc-btn:active { background: var(--accent); color: var(--px-ink); border-color: var(--px-ink); transform: none; }
+.logo-eye { display: none; }

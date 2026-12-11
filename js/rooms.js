@@ -28,6 +28,7 @@ function hidden(t, c) { t.cause = t.cause || c; t.hidden = true; return t; }
 
 // ------------------------------------------------------------ pickups
 // Soul shards: 3 per room, +100 each. Some sit right next to a trap on purpose.
+const SHARD_MAP = ["...K...", "..KLK..", ".KLCCK.", "KLCCCDK", ".KCCDK.", "..KDK..", "...K..."];
 class Shard {
   constructor(x, y, id) { this.x = x; this.y = y; this.id = id; this.t = Math.random() * 6; }
   reset() {}
@@ -40,22 +41,9 @@ class Shard {
   kills() { return []; }
   draw() {
     if (Game.shardsGot.has(this.id)) return;
-    const bob = Math.sin(this.t * 3) * 3;
-    ctx.save();
-    ctx.translate(this.x, this.y + bob);
-    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 22);
-    glow.addColorStop(0, "rgba(120,230,255,0.55)");
-    glow.addColorStop(1, "rgba(120,230,255,0)");
-    ctx.fillStyle = glow;
-    ctx.fillRect(-22, -22, 44, 44);
-    ctx.rotate(Math.sin(this.t * 2) * 0.3);
-    ctx.fillStyle = "#7ee6ff";
-    ctx.beginPath();
-    ctx.moveTo(0, -10); ctx.lineTo(7, 0); ctx.lineTo(0, 10); ctx.lineTo(-7, 0);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "rgba(255,255,255,0.85)";
-    ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(3, -2); ctx.lineTo(-2, -1); ctx.closePath(); ctx.fill();
-    ctx.restore();
+    // a pixel gem that hops one pixel up and down
+    const bob = Math.floor(this.t * 3) % 2 ? -PX : 0;
+    drawPixelMap(SHARD_MAP, { K: "#0d3a4a", C: "#4fd8ff", L: "#c9f6ff", D: "#1f8fb8" }, snap(this.x - 10), snap(this.y - 12) + bob);
   }
 }
 
@@ -95,11 +83,6 @@ class PowerUp {
     const bob = Math.sin(this.t * 2.6) * 4;
     ctx.save();
     ctx.translate(this.x, this.y + bob);
-    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 30);
-    glow.addColorStop(0, p.color + "88");
-    glow.addColorStop(1, p.color + "00");
-    ctx.fillStyle = glow;
-    ctx.fillRect(-30, -30, 60, 60);
     ctx.fillStyle = p.color;
     ctx.strokeStyle = "rgba(0,0,0,0.55)";
     ctx.lineWidth = 2;
@@ -314,6 +297,16 @@ function buildRoom(roomId, layout, D) {
     const s = buildSlot(layout[id] || "none", { ...slot, id, h: (base.slotH || {})[id] }, D, (base.ceil || {})[id]);
     solids.push(...s.solids);
     traps.push(...s.traps);
+  }
+  // DOOR TROLL (Normal and Hard): walk up to the real exit and spikes shoot up right in front of it.
+  // You have to jump INTO the door. Only for doors that stay put.
+  const door = base.door;
+  if (D.extraTraps >= 1 && door && door.positions.length === 1) {
+    const d = door.positions[0], fy = d.y + 64;
+    const floorUnder = (x0, x1) => solids.some((q) => Math.abs(q.y - fy) < 2 && q.x <= x0 && q.x + q.w >= x1);
+    const left = d.x - 42, right = d.x + 40;
+    if (floorUnder(left, left + 40)) traps.push(cause(new PopSpikes(left, fy, 40, R(left - 150, fy - 80, 190, 80), { size: 26, holdOut: 99, speed: 18 }), "door_spikes"));
+    if (floorUnder(right, right + 40)) traps.push(cause(new PopSpikes(right, fy, 40, R(right, fy - 80, 190, 80), { size: 26, holdOut: 99, speed: 18 }), "door_spikes"));
   }
   return { ...base, solids, traps: [...traps, ...base.traps] };
 }

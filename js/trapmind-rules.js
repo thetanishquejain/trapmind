@@ -73,7 +73,7 @@
     { id: 6, name: "THE WARDEN'S ROOM", tagline: "The Warden's door does not like visitors.", par: 45,
       minActive: 3, maxActive: 4,
       slots: { s1: g(170), s2: g(350), s3: g(530), s4: g(710) },
-      defaultLayout: { s1: "floor_drop", s2: "block_fall", s3: "ceiling_spikes", s4: "spikes_pop" } },
+      defaultLayout: { s1: "floor_drop", s2: "block_fall", s3: "ceiling_spikes", s4: "trapdoor" } },
   ];
 
   const LIVES_PER_ROOM = 3;

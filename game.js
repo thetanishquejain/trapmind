@@ -12,7 +12,30 @@
 
 const W = 960, H = 540;
 const cv = document.getElementById("game");
-const ctx = cv.getContext("2d");
+let ctx = cv.getContext("2d");          // swapped to the low-res world canvas while the world is drawn
+const mainCtx = ctx;
+// PIXEL LOOK: the whole world (background, blocks, traps, player) is drawn into a 320x180 canvas and
+// scaled up 3x with no smoothing, so every shape becomes real chunky pixels. Text is drawn afterwards
+// at full size in a pixel font so it stays readable.
+const PX = 3;
+const lo = document.createElement("canvas");
+lo.width = 960 / PX; lo.height = 540 / PX;
+const loctx = lo.getContext("2d");
+const snap = (v) => Math.round(v / PX) * PX;
+const worldText = [];                  // text inside the world (signs, labels), drawn after upscaling
+// Draws a pixel map (array of strings, one char per pixel) with a colour per char. '.' is empty.
+function drawPixelMap(map, pal, x, y, size = PX, flip = false) {
+  const w = map[0].length;
+  for (let j = 0; j < map.length; j++) {
+    const row = map[j];
+    for (let i = 0; i < w; i++) {
+      const c = row[flip ? w - 1 - i : i];
+      if (c === "." || !pal[c]) continue;
+      ctx.fillStyle = pal[c];
+      ctx.fillRect(x + i * size, y + j * size, size, size);
+    }
+  }
+}
 
 // ---------------------------------------------------------------- helpers
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -22,17 +45,20 @@ const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2)
 const aabb = (a, b) =>
   a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 const R = (x, y, w, h) => ({ x, y, w, h });
-const FONT = "'Outfit', system-ui, -apple-system, sans-serif";
+const FONT = "'Pixelify Sans', 'Press Start 2P', monospace";
+const HEAD = "'Press Start 2P', 'Pixelify Sans', monospace";
 
 // ---------------------------------------------------------------- theme
 const DUNGEON = {
-  paper: "#0b080d", paper2: "#17111a", ink: "#cdd2dc",
-  grid: "rgba(0,0,0,0)", vignette: "rgba(0,0,0,0.6)",
-  danger: "#ff4d4d", accent: "#ffb347", door: "#ffb347",
-  blood: "#d9322b", bloodDark: "#8f1f1a", dust: "#6b5f55",
-  metal: "#5b5560", crack: "rgba(0,0,0,0.5)", wipe: "#060408",
-  shadow: "rgba(0,0,0,0.5)",
+  paper: "#1b1420", paper2: "#2a1f2e", ink: "#2a2030",
+  grid: "rgba(0,0,0,0)", vignette: "rgba(0,0,0,0)",
+  danger: "#ff3b3b", accent: "#ffcc33", door: "#ffcc33",
+  blood: "#e8202a", bloodDark: "#8c0f18", dust: "#d8c8a8",
+  metal: "#8d93a3", crack: "rgba(30,15,10,0.65)", wipe: "#120c14",
+  shadow: "rgba(0,0,0,0.35)",
 };
+// Blocks: warm hand-painted bricks.
+const BLOCK = { face: "#b8683a", light: "#d98a4e", dark: "#7c3f1f", line: "#3b1d0e", cap: "#f2b36d", capLight: "#ffd9a0" };
 const PALETTES = { dark: DUNGEON, light: DUNGEON };
 let theme = PALETTES.dark;
 
@@ -169,17 +195,29 @@ function updateParticles(dt) {
 }
 function drawParticles() {
   for (const p of particles) {
-    ctx.globalAlpha = 1 - p.t / p.life;
+    ctx.globalAlpha = p.t / p.life > 0.7 ? 0.5 : 1;   // pixel art: no smooth fades
     ctx.fillStyle = p.color;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-    ctx.fill();
+    const sz = p.r > 4 ? 6 : 3;
+    ctx.fillRect(snap(p.x), snap(p.y), sz, sz);
   }
   ctx.globalAlpha = 1;
 }
 
 // ---------------------------------------------------------------- blood stains (persist until respawn)
 let stains = [];
+let graves = [];          // every death spot in the current room, kept across lives (rage fuel)
+function addGrave(x, y) {
+  const g = graves.find((q) => Math.abs(q.x - x) < 30 && Math.abs(q.y - y) < 40);
+  if (g) g.n++; else graves.push({ x, y, n: 1 });
+}
+const SKULL = [".KKKKK.", "KWWWWWK", "KKKWKKK", "KWWKWWK", ".KWWWK.", ".KWKWK.", "..KKK.."];
+function drawGraves() {
+  for (const g of graves) {
+    const x = snap(g.x - 10), y = snap(Math.min(g.y, 470) - 21);
+    drawPixelMap(SKULL, { K: "#2a1d24", W: "#f3ead6" }, x, y);
+    if (g.n > 1) worldText.push({ text: "x" + g.n, x: g.x + 14, y: y + 10, size: 13, color: "#ff4a4a", align: "left" });
+  }
+}
 function addStain(x, y) {
   for (let i = 0; i < 8; i++) stains.push({ x: x + rand(-26, 26), y: y + rand(-4, 4), r: rand(3, 9) });
 }
@@ -1031,11 +1069,6 @@ class Turret {
 
 // ---------------------------------------------------------------- door
 function drawDoorShape(x, y, w, h) {
-  const glow = ctx.createRadialGradient(x + w / 2, y + h / 2, 4, x + w / 2, y + h / 2, 70);
-  glow.addColorStop(0, "rgba(255,180,80,0.28)");
-  glow.addColorStop(1, "rgba(255,180,80,0)");
-  ctx.fillStyle = glow;
-  ctx.fillRect(x - 60, y - 50, w + 120, h + 90);
   const arch = () => {
     ctx.beginPath();
     ctx.moveTo(x, y + h);
@@ -1060,19 +1093,12 @@ function drawDoorShape(x, y, w, h) {
   ctx.fill();
 }
 function drawExitSign(x, y, w, label) {
-  ctx.save();
-  ctx.font = `900 12px ${FONT}`;
-  const tw = ctx.measureText(label).width + 14;
-  const sx = x + w / 2 - tw / 2, sy = y - 26;
-  ctx.shadowColor = "rgba(80,255,140,0.8)";
-  ctx.shadowBlur = 10;
-  ctx.fillStyle = "#123a22";
-  ctx.fillRect(sx, sy, tw, 18);
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = "#5dff9a";
-  ctx.textAlign = "center";
-  ctx.fillText(label, x + w / 2, sy + 13.5);
-  ctx.restore();
+  mainCtx.font = `700 13px ${FONT}`;
+  const tw = snap(mainCtx.measureText(label).width + 14);
+  const sx = snap(x + w / 2 - tw / 2), sy = snap(y - 27);
+  ctx.fillStyle = "#0b2a17"; ctx.fillRect(sx - PX, sy - PX, tw + PX * 2, 18 + PX * 2);
+  ctx.fillStyle = "#1d6b3a"; ctx.fillRect(sx, sy, tw, 18);
+  worldText.push({ text: label, x: x + w / 2, y: sy + 14, size: 13, color: "#9dffbf", align: "center", stroke: 0 });
 }
 
 class FakeDoor {
@@ -1163,15 +1189,16 @@ class Note {
   }
   reset() {} update() {} solids() { return []; } kills() { return []; }
   draw() {
-    ctx.save();
-    ctx.translate(this.x, this.y);
-    ctx.rotate(this.angle);
-    ctx.fillStyle = theme.ink;
-    ctx.globalAlpha = 0.36;
-    ctx.font = `italic ${this.size}px Georgia, serif`;
-    ctx.textAlign = "center";
-    ctx.fillText(this.text, 0, 0);
-    ctx.restore();
+    // A wooden sign. The board is drawn in the pixel world; the text is drawn crisp on top.
+    mainCtx.font = `700 ${Math.round(this.size * 0.95)}px ${FONT}`;
+    const tw = mainCtx.measureText(this.text).width;
+    const bw = snap(tw + 18), bh = snap(this.size + 12);
+    const bx = snap(this.x - bw / 2), by = snap(this.y - this.size - 4);
+    ctx.fillStyle = "#3b1d0e"; ctx.fillRect(bx - PX, by - PX, bw + PX * 2, bh + PX * 2);
+    ctx.fillStyle = "#c98a4b"; ctx.fillRect(bx, by, bw, bh);
+    ctx.fillStyle = "#e0a865"; ctx.fillRect(bx, by, bw, PX);
+    ctx.fillStyle = "#a96d35"; ctx.fillRect(bx, by + bh - PX, bw, PX);
+    worldText.push({ text: this.text, x: this.x, y: by + bh / 2 + this.size * 0.35, size: Math.round(this.size * 0.95), color: "#2a1408", align: "center", stroke: 0 });
   }
 }
 
@@ -1181,123 +1208,96 @@ class Note {
 
 // ================================================================ LOOK: stone, background, torches, light
 let stonePattern = null, stoneHue = null;
+// One 16x16 brick tile, authored at 3x so it lands exactly on the low-res pixel grid.
 function setStoneHue(hue) {
   if (stoneHue === hue && stonePattern) return;
   stoneHue = hue;
   const t = document.createElement("canvas");
-  t.width = 96; t.height = 48;
+  t.width = 16 * PX; t.height = 16 * PX;
   const c = t.getContext("2d");
-  c.fillStyle = `hsl(${hue}, 10%, 9%)`;                 // mortar
-  c.fillRect(0, 0, 96, 48);
-  for (let row = 0; row < 2; row++) {
-    for (let i = -1; i < 3; i++) {
-      const x = i * 48 + (row ? 24 : 0), y = row * 24;
-      const l = 22 + Math.random() * 7;
-      c.fillStyle = `hsl(${hue}, 12%, ${l}%)`;
-      c.fillRect(x + 1, y + 1, 46, 22);
-      c.fillStyle = `hsla(${hue}, 20%, 70%, 0.10)`;     // top edge of each brick
-      c.fillRect(x + 1, y + 1, 46, 2);
-      c.fillStyle = "rgba(0,0,0,0.18)";
-      c.fillRect(x + 1, y + 19, 46, 4);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const row = y < 8 ? 0 : 1;
+      const mortar = y % 8 === 7 || (x + row * 4) % 8 === 7;
+      let col = BLOCK.face;
+      if (mortar) col = BLOCK.line;
+      else if (y % 8 === 0 || (x + row * 4) % 8 === 0) col = BLOCK.light;
+      else if (y % 8 === 6 || rnd() < 0.08) col = BLOCK.dark;
+      c.fillStyle = col;
+      c.fillRect(x * PX, y * PX, PX, PX);
     }
   }
-  stonePattern = ctx.createPattern(t, "repeat");
+  stonePattern = loctx.createPattern(t, "repeat");
 }
 // Every floor, ledge and wall is drawn with this, including floors that are secretly traps.
 function drawStone(x, y, w, h) {
   if (!stonePattern) setStoneHue(30);
+  x = snap(x); y = snap(y); w = Math.max(PX, snap(w)); h = Math.max(PX, snap(h));
   ctx.fillStyle = stonePattern;
   ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = `hsl(${stoneHue}, 18%, 44%)`;
-  ctx.fillRect(x, y, w, 3);
-  ctx.fillStyle = "rgba(0,0,0,0.35)";
-  ctx.fillRect(x, y + 3, w, 3);
+  ctx.fillStyle = BLOCK.line;
+  ctx.fillRect(x, y + h - PX, w, PX);   // no side edges: trap floors must be invisible seams
+  ctx.fillStyle = BLOCK.cap;
+  ctx.fillRect(x, y, w, PX * 2);
+  ctx.fillStyle = BLOCK.capLight;
+  ctx.fillRect(x, y, w, PX);
 }
 
+// Flat pastel castle wall, drawn pixel by pixel at 320x180: bricks, arched windows with sky, banners.
 const bgCache = {};
 function roomBackground(id, hue) {
   if (bgCache[id]) return bgCache[id];
+  const LW = lo.width, LH = lo.height;
   const c = document.createElement("canvas");
-  c.width = W; c.height = H;
+  c.width = LW; c.height = LH;
   const b = c.getContext("2d");
-  const g = b.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, `hsl(${hue}, 22%, 9%)`);
-  g.addColorStop(1, `hsl(${hue}, 18%, 4%)`);
-  b.fillStyle = g;
-  b.fillRect(0, 0, W, H);
-  for (let y = 0; y < H; y += 30) {                        // back wall bricks
-    const off = (y / 30) % 2 ? 30 : 0;
-    for (let x = -60; x < W; x += 60) {
-      const l = 9 + Math.random() * 5;
-      b.fillStyle = `hsla(${hue}, 14%, ${l}%, 0.9)`;
-      b.fillRect(x + off + 2, y + 2, 56, 26);
+  let seed = id * 97 + 13;
+  const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  const wall = `hsl(${hue}, 30%, 70%)`, wall2 = `hsl(${hue}, 28%, 64%)`, mortar = `hsl(${hue}, 26%, 54%)`;
+  b.fillStyle = wall; b.fillRect(0, 0, LW, LH);
+  for (let y = 0; y < LH; y += 7) {
+    const off = (y / 7) % 2 ? 6 : 0;
+    b.fillStyle = mortar; b.fillRect(0, y + 6, LW, 1);
+    for (let x = -12 + off; x < LW; x += 12) {
+      b.fillStyle = mortar; b.fillRect(x + 11, y, 1, 6);
+      if (rnd() < 0.18) { b.fillStyle = wall2; b.fillRect(x, y, 11, 6); }
     }
   }
-  b.strokeStyle = `hsla(${hue}, 8%, 30%, 0.5)`;            // hanging chains
-  b.lineWidth = 2;
-  for (const cx of [130 + Math.random() * 80, 560 + Math.random() * 120]) {
-    const len = 80 + Math.random() * 90;
-    for (let y = 24; y < len; y += 11) { b.beginPath(); b.ellipse(cx, y, 3.5, 6, 0, 0, Math.PI * 2); b.stroke(); }
+  // arched windows showing a blue sky and a cloud
+  const nWin = 2 + (id % 2);
+  for (let k = 0; k < nWin; k++) {
+    const wx = Math.round(40 + k * (LW - 80) / Math.max(1, nWin - 1) - 9), wy = 26;
+    b.fillStyle = mortar; b.fillRect(wx - 2, wy - 2, 22, 34);
+    b.fillStyle = "#8fd8ff"; b.fillRect(wx, wy + 4, 18, 26); b.fillRect(wx + 2, wy + 2, 14, 2); b.fillRect(wx + 5, wy, 8, 2);
+    b.fillStyle = "#c8eeff"; b.fillRect(wx, wy + 22, 18, 8);
+    b.fillStyle = "#ffffff"; b.fillRect(wx + 3 + (k * 5) % 8, wy + 10, 7, 2); b.fillRect(wx + 5 + (k * 5) % 8, wy + 8, 4, 2);
+    b.fillStyle = `hsl(${hue}, 20%, 30%)`;
+    for (let i = 1; i < 4; i++) b.fillRect(wx + i * 5 - 1, wy + 2, 1, 28);
   }
-  const wx = 330 + Math.random() * 300, wy = 70;           // a barred window
-  b.fillStyle = `hsla(${hue}, 40%, 30%, 0.25)`;
-  b.fillRect(wx, wy, 70, 56);
-  b.fillStyle = `hsla(${hue}, 10%, 6%, 0.9)`;
-  for (let i = 0; i < 5; i++) b.fillRect(wx + 6 + i * 14, wy, 5, 56);
-  const v = b.createRadialGradient(W / 2, H / 2, 120, W / 2, H / 2, 620);
-  v.addColorStop(0, "rgba(0,0,0,0)");
-  v.addColorStop(1, "rgba(0,0,0,0.55)");
-  b.fillStyle = v;
-  b.fillRect(0, 0, W, H);
+  // two hanging banners with the Trap Master's eye
+  for (const bx of [Math.round(LW * 0.27), Math.round(LW * 0.73)]) {
+    b.fillStyle = "#b3262d"; b.fillRect(bx - 6, 0, 12, 34); b.fillRect(bx - 6, 34, 4, 3); b.fillRect(bx + 2, 34, 4, 3);
+    b.fillStyle = "#7f161c"; b.fillRect(bx - 6, 0, 1, 34); b.fillRect(bx + 5, 0, 1, 34);
+    b.fillStyle = "#ffe3a3"; b.fillRect(bx - 3, 13, 6, 4);
+    b.fillStyle = "#1b1014"; b.fillRect(bx - 1, 14, 2, 2);
+  }
   return (bgCache[id] = c);
 }
 
+// A small pixel torch: brown stick, two-frame flame. No glow.
 function drawTorch(x, y, t, i) {
-  const f = 1 + Math.sin(t * 13 + i * 2) * 0.08 + Math.sin(t * 7.3 + i) * 0.06;
-  ctx.save();
-  ctx.globalCompositeOperation = "lighter";
-  const g = ctx.createRadialGradient(x, y, 0, x, y, 140 * f);
-  g.addColorStop(0, "rgba(255,150,60,0.32)");
-  g.addColorStop(1, "rgba(255,120,40,0)");
-  ctx.fillStyle = g;
-  ctx.fillRect(x - 150, y - 150, 300, 300);
-  ctx.restore();
-  ctx.fillStyle = "#3a2a20";
-  ctx.fillRect(x - 3, y + 2, 6, 18);
-  ctx.fillStyle = "#ff9a3c";
-  ctx.beginPath();
-  ctx.moveTo(x - 6, y + 4);
-  ctx.quadraticCurveTo(x, y - 20 * f, x + 6, y + 4);
-  ctx.fill();
-  ctx.fillStyle = "#ffe08a";
-  ctx.beginPath();
-  ctx.moveTo(x - 3, y + 4);
-  ctx.quadraticCurveTo(x, y - 9 * f, x + 3, y + 4);
-  ctx.fill();
+  x = snap(x); y = snap(y);
+  ctx.fillStyle = "#5a3216"; ctx.fillRect(x - PX, y + PX * 2, PX * 2, PX * 5);
+  ctx.fillStyle = "#3b1d0e"; ctx.fillRect(x - PX * 2, y + PX * 2, PX * 4, PX);
+  const f = Math.floor(t * 8 + i) % 2;
+  ctx.fillStyle = "#ff7a1a"; ctx.fillRect(x - PX, y - PX * (2 + f), PX * 2, PX * (4 + f));
+  ctx.fillStyle = "#ffd23f"; ctx.fillRect(x - (f ? 0 : PX), y - PX * (1 + f), PX, PX * 3);
 }
 
-// Darkness with holes of light at the torches and around the player (bigger with the lantern).
-const lightCv = document.createElement("canvas");
-lightCv.width = W; lightCv.height = H;
-const lctx = lightCv.getContext("2d");
-function drawLighting(level, player, lantern, t) {
-  lctx.globalCompositeOperation = "source-over";
-  lctx.clearRect(0, 0, W, H);
-  lctx.fillStyle = "rgba(4,2,8,0.5)";
-  lctx.fillRect(0, 0, W, H);
-  lctx.globalCompositeOperation = "destination-out";
-  const hole = (x, y, r) => {
-    const g = lctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, "rgba(0,0,0,1)");
-    g.addColorStop(0.6, "rgba(0,0,0,0.7)");
-    g.addColorStop(1, "rgba(0,0,0,0)");
-    lctx.fillStyle = g;
-    lctx.fillRect(x - r, y - r, r * 2, r * 2);
-  };
-  (level.torches || []).forEach(([x, y], i) => hole(x, y, 170 + Math.sin(t * 9 + i) * 6));
-  if (player) hole(player.x + player.w / 2, player.y + player.h / 2, lantern ? 300 : 170);
-  ctx.drawImage(lightCv, 0, 0);
-}
+// The old soft lighting made everything look airbrushed; the pixel look is flat and bright.
+function drawLighting() {}
 
 // With the lantern, every armed slot trap and hidden trick in the room is outlined.
 function drawLanternMarks(g) {
@@ -1310,8 +1310,7 @@ function drawLanternMarks(g) {
     ctx.lineWidth = 2;
     ctx.strokeRect(x, y - 46, w, 46);
     ctx.setLineDash([]);
-    ctx.fillStyle = "rgba(255,210,94,0.95)";
-    ctx.fillText(label, x + w / 2, y - 52);
+    worldText.push({ text: label, x: x + w / 2, y: y - 54, size: 13, color: "#ffd23f", align: "center" });
   };
   for (const [id, sl] of Object.entries(g.roomDef.slots)) {
     const type = g.layout[id];
@@ -1353,8 +1352,8 @@ function drawEye(x, y, r, t) {
 
 // ================================================================ GAME
 const ORDINAL = ["", "", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH", "9TH"];
-const HEADLINES = ["OUCH.", "DEAD.", "CLASSIC.", "NOPE.", "SPLAT.", "OOPS.", "LOL."];
-const CAUSE_HEADLINE = { fake_door: "WRONG DOOR.", troll_spring: "BOING.", mimic: "KABOOM.", giveup: "GAVE UP.", pit: "FELL.", trap_crusher: "SO CLOSE." };
+const HEADLINES = ["SKILL ISSUE.", "LOL.", "BRUH.", "EMOTIONAL DAMAGE.", "NOOB.", "REALLY?", "GG EZ.", "CLASSIC.", "SPLAT.", "UNINSTALL."];
+const CAUSE_HEADLINE = { fake_door: "IT'S FAKE, GENIUS.", troll_spring: "WHEEE... SPLAT.", mimic: "FREE LIFE? LOL.", giveup: "QUITTER.", pit: "BYE BYE.", trap_crusher: "SO CLOSE. NOT.", ceiling_spikes: "WHY DID YOU JUMP?", trapdoor: "WATCH YOUR STEP.", crumble: "DON'T STAND THERE.", door_spikes: "SO CLOSE. LOL." };
 
 const Game = {
   state: "menu",
@@ -1432,6 +1431,7 @@ const Game = {
     this.tally = null;
     Roasts.clearAiPack();
     Telemetry.startRoom(def.id);
+    graves = [];
     this.loadLevel(i);
     this.intro = { num: i + 1, title: def.name, line: plan.line || def.tagline, ai: !!plan.ai, t: 0 };
   },
@@ -1499,6 +1499,7 @@ const Game = {
     const hit = Telemetry.onDeath(x, y, cause);
     AudioFX.death();
     if (!quiet) { spawnBlood(x, y); addStain(x, Math.min(y + 20, 478)); }
+    addGrave(x, Math.min(y + 16, 480));
     this.shake(9, 0.3);
     this.state = "dead";
     this.deathT = 0;
@@ -1645,7 +1646,7 @@ const Game = {
     } else if (this.state === "dead") {
       this.deathT += dt;
       for (const t of this.level.traps) t.update(dt, this);
-      if (this.deathT > 0.6) {
+      if (this.deathT > 0.45) {
         if (this.lives <= 0) { this.outOfLives(); return; }
         this.startWipe(() => { this.loadLevel(this.levelIndex); this.state = "play"; });
         this.state = "respawning";
@@ -1766,62 +1767,56 @@ const Game = {
 
   // ============================================================== draw
   draw() {
-    ctx.save();
-    ctx.clearRect(0, 0, W, H);
+    // 1) The world, at 320x180.
+    ctx = loctx;
+    ctx.setTransform(1 / PX, 0, 0, 1 / PX, 0, 0);
+    ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = theme.paper;
     ctx.fillRect(0, 0, W, H);
-
-    if (this.shakeAmt > 0) {
-      ctx.translate(rand(-this.shakeAmt, this.shakeAmt), rand(-this.shakeAmt, this.shakeAmt));
-    }
-
+    worldText.length = 0;
     if (!this.level) {
-      ctx.drawImage(roomBackground(0, 28), 0, 0);
+      ctx.drawImage(roomBackground(0, 210), 0, 0, W, H);
       [[120, 300], [480, 160], [840, 300]].forEach(([x, y], i) => drawTorch(x, y, this.time, i));
-    }
-    if (this.level) {
-      ctx.drawImage(roomBackground(this.roomDef.id, this.level.hue), 0, 0);
+    } else {
+      ctx.drawImage(roomBackground(this.roomDef.id, this.level.hue), 0, 0, W, H);
       (this.level.torches || []).forEach(([x, y], i) => drawTorch(x, y, this.time, i));
-
-      ctx.save();
-      ctx.globalAlpha = 0.6;
       ctx.fillStyle = theme.blood;
-      for (const s of stains) {
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-
+      for (const st of stains) { const z = st.r > 6 ? PX * 2 : PX; ctx.fillRect(snap(st.x), snap(st.y), z * 2, z); }
       this.level.door.draw();
-
-      for (const s of this.level.solids) {
-        if (s.x + s.w < 0 || s.x > W) continue;
-        drawStone(s.x, s.y, s.w, s.h);
+      for (const so of this.level.solids) {
+        if (so.x + so.w < 0 || so.x > W) continue;
+        drawStone(so.x, so.y, so.w, so.h);
       }
-
+      drawGraves();
       for (const t of this.level.traps) t.draw();
       if (this.lantern) drawLanternMarks(this);
-
       if (this.state === "play" || this.state === "win" || this.state === "betweenLevels") this.drawPlayer();
-
       drawParticles();
-      drawLighting(this.level, this.state === "play" ? this.player : null, this.lantern, this.time);
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx = mainCtx;
 
+    // 2) Scale it up with hard edges (screen shake moves in whole pixels).
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = "#120c14";
+    ctx.fillRect(0, 0, W, H);
+    const sh = this.shakeAmt > 0 ? this.shakeAmt : 0;
+    ctx.drawImage(lo, snap(rand(-sh, sh)), snap(rand(-sh, sh)), W, H);
+
+    // 3) Text on top, crisp, in pixel fonts with a hard outline.
+    ctx.textBaseline = "alphabetic";
+    for (const t of worldText) outlinedText(t.text, t.x, t.y, t.size, t.color, t.align, FONT, 700, t.stroke ?? 5);
+    if (this.level) {
       if (this.state === "dead" || this.state === "respawning") {
-        const a = clamp(this.deathT * 4, 0, 1);
+        const a = clamp(this.deathT * 6, 0, 1);
         ctx.globalAlpha = a;
-        ctx.fillStyle = theme.danger;
-        ctx.font = `900 ${this.deathLine.length > 12 ? 50 : 64}px ${FONT}`;
-        ctx.textAlign = "center";
-        const wob = Math.sin(this.time * 30) * 2 * (1 - this.deathT);
-        ctx.shadowColor = "rgba(0,0,0,0.8)";
-        ctx.shadowBlur = 14;
-        ctx.fillText(this.deathLine, W / 2 + wob, H / 2 - 10);
-        ctx.shadowBlur = 0;
+        const size = this.deathLine.length > 14 ? 26 : this.deathLine.length > 9 ? 34 : 44;
+        const wob = Math.round(Math.sin(this.time * 40) * 3 * (1 - this.deathT));
+        outlinedText(this.deathLine, W / 2 + wob, H / 2 - 4, size, theme.danger, "center", HEAD, 400, 8);
         ctx.globalAlpha = 1;
       }
-
       if ((this.state === "win" || this.state === "betweenLevels") && this.tally) this.drawTally();
       if (this.intro && this.state === "play") this.drawIntro();
       if (this.moved && this.moved.t > 0 && this.state === "play") this.drawMoved();
@@ -1830,85 +1825,63 @@ const Game = {
     ctx.restore();
 
     if (this.wipe > 0.001) {
+      // pixel iris wipe: drawn as stepped bars instead of a smooth circle
       const maxR = Math.hypot(W, H) / 2 + 40;
-      const r = (1 - this.wipe) * maxR;
+      const r = Math.max((1 - this.wipe) * maxR, 0);
       ctx.fillStyle = theme.wipe;
-      ctx.beginPath();
-      ctx.rect(0, 0, W, H);
-      ctx.arc(W / 2, H / 2, Math.max(r, 0), 0, Math.PI * 2, true);
-      ctx.fill();
+      for (let y = 0; y < H; y += PX * 4) {
+        const dy = Math.abs(y + PX * 2 - H / 2);
+        const half = dy < r ? Math.sqrt(r * r - dy * dy) : 0;
+        const l = snap(W / 2 - half), rr = snap(W / 2 + half);
+        ctx.fillRect(0, y, l, PX * 4);
+        ctx.fillRect(rr, y, W - rr, PX * 4);
+      }
     }
   },
 
   // The Trap Master's speech bubble (death roasts and comments).
   drawRoast() {
     const r = this.roast;
-    const a = clamp(Math.min(r.t * 6, (3.6 - r.t) * 3), 0, 1);
+    const a = r.t < 0.12 ? 0.5 : r.t > 3.3 ? 0.5 : 1;
     ctx.save();
     ctx.globalAlpha = a;
-    ctx.font = `700 19px ${FONT}`;
-    const lines = wrapText(r.text, 560);
-    const w = Math.min(700, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 110);
-    const h = 26 + lines.length * 24;
-    const x = W / 2 - w / 2, y = 84 - (1 - a) * 10;
-    ctx.fillStyle = "rgba(14,8,12,0.92)";
-    roundRect(x, y, w, h, 14); ctx.fill();
-    ctx.strokeStyle = "rgba(255,90,60,0.75)";
-    ctx.lineWidth = 2;
-    roundRect(x, y, w, h, 14); ctx.stroke();
-    drawEye(x + 34, y + h / 2, 9, this.time);
-    ctx.fillStyle = "#f3e6d4";
+    ctx.font = `700 20px ${FONT}`;
+    const lines = wrapText(r.text, 600);
+    const w = snap(Math.min(760, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 96));
+    const h = snap(28 + lines.length * 26);
+    const x = snap(W / 2 - w / 2), y = snap(r.t < 0.12 ? 66 : 72);
+    ctx.fillStyle = "#120c14"; ctx.fillRect(x - 6, y - 6, w + 12, h + 12);
+    ctx.fillStyle = "#fff3dc"; ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
+    ctx.fillStyle = "#1e1420"; ctx.fillRect(x, y, w, h);
+    drawPixelMap(EYE, { K: "#120c14", W: "#fff3dc", R: "#ff3b3b", B: "#120c14" }, x + 14, y + h / 2 - 14, 4);
     ctx.textAlign = "left";
-    lines.forEach((l, i) => ctx.fillText(l, x + 64, y + 30 + i * 24));
-    if (r.ai) {
-      ctx.font = `800 10px ${FONT}`;
-      ctx.fillStyle = "#7ee6ff";
-      ctx.fillText("AI", x + w - 26, y + 16);
-    }
+    ctx.fillStyle = "#fff3dc";
+    lines.forEach((l, i) => ctx.fillText(l, x + 62, y + 28 + i * 26));
+    if (r.ai) outlinedText("AI", x + w - 14, y + 16, 11, "#7ee6ff", "right", HEAD, 400, 3);
     ctx.restore();
   },
 
   drawMoved() {
     const m = this.moved;
-    const a = clamp(Math.min(m.t * 5, (2 - m.t) * 3), 0, 1);
-    ctx.save();
-    ctx.globalAlpha = a;
-    ctx.textAlign = "center";
-    ctx.font = `900 22px ${FONT}`;
-    ctx.shadowColor = "rgba(0,0,0,0.9)";
-    ctx.shadowBlur = 10;
-    ctx.fillStyle = theme.danger;
+    if (m.t > 1.9) return;
+    const blink = Math.floor(m.t * 6) % 2 === 0 || m.t > 0.6;
+    if (!blink) return;
     const what = m.n === 1 ? "1 TRAP" : `${m.n} TRAPS`;
-    ctx.fillText(`⚠ I MOVED ${what}. GOOD LUCK.`, W / 2 + Math.sin(this.time * 40) * (1 - a) * 4, H - 82);
-    if (m.ai) {
-      ctx.font = `800 11px ${FONT}`;
-      ctx.fillStyle = "#7ee6ff";
-      ctx.fillText("planned by the AI from your last death", W / 2, H - 64);
-    }
-    ctx.restore();
+    outlinedText(`I MOVED ${what}. HAVE FUN.`, W / 2, H - 70, 18, "#ffcc33", "center", HEAD, 400, 6);
+    if (m.ai) outlinedText("the AI picked the spots from your last death", W / 2, H - 46, 14, "#7ee6ff", "center", FONT, 700, 4);
   },
 
   drawIntro() {
     const t = this.intro.t;
-    const a = clamp(Math.min(t * 3, (3.2 - t) * 2), 0, 1);
+    if (t > 3.2) return;
+    const y = snap(H / 2 - 74);
     ctx.save();
-    ctx.globalAlpha = a;
-    const y = H / 2 - 70;
-    const g = ctx.createLinearGradient(0, y, 0, y + 140);
-    g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.25, "rgba(0,0,0,0.75)");
-    g.addColorStop(0.75, "rgba(0,0,0,0.75)"); g.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, y, W, 140);
-    ctx.textAlign = "center";
-    ctx.fillStyle = theme.accent;
-    ctx.font = `800 14px ${FONT}`;
-    ctx.fillText(`ROOM ${this.intro.num} / ${TrapRules.ROOMS.length}  ·  ${this.D.label}`, W / 2, y + 38);
-    ctx.fillStyle = "#f3e6d4";
-    ctx.font = `900 46px ${FONT}`;
-    ctx.fillText(this.intro.title, W / 2 + (1 - a) * 30, y + 84);
-    ctx.font = `italic 600 17px ${FONT}`;
-    ctx.fillStyle = "#ffb09a";
-    ctx.fillText(`“${this.intro.line}”${this.intro.ai ? "  · AI" : ""}`, W / 2, y + 114);
+    ctx.globalAlpha = t < 0.15 || t > 3 ? 0.6 : 1;
+    ctx.fillStyle = "#120c14"; ctx.fillRect(0, y, W, 132);
+    ctx.fillStyle = "#ffcc33"; ctx.fillRect(0, y, W, PX); ctx.fillRect(0, y + 132 - PX, W, PX);
+    outlinedText(`ROOM ${this.intro.num}/${TrapRules.ROOMS.length}  ${this.D.label}`, W / 2, y + 30, 12, "#ffcc33", "center", HEAD, 400, 0);
+    outlinedText(this.intro.title, W / 2, y + 74, 30, "#fff3dc", "center", HEAD, 400, 0);
+    outlinedText(`"${this.intro.line}"${this.intro.ai ? "  - AI" : ""}`, W / 2, y + 108, 18, "#ff8f7a", "center", FONT, 700, 0);
     ctx.restore();
   },
 
@@ -1922,13 +1895,11 @@ const Game = {
     ctx.save();
     ctx.globalAlpha = a;
     const w = 380, h = 110 + rows.length * 26, x = W / 2 - w / 2, y = H / 2 - h / 2 - 10;
-    ctx.fillStyle = "rgba(14,8,12,0.94)";
-    roundRect(x, y, w, h, 18); ctx.fill();
-    ctx.strokeStyle = "rgba(255,179,71,0.6)"; ctx.lineWidth = 2;
-    roundRect(x, y, w, h, 18); ctx.stroke();
+    ctx.fillStyle = "#fff3dc"; ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
+    ctx.fillStyle = "#1e1420"; ctx.fillRect(x, y, w, h);
     ctx.textAlign = "center";
     ctx.fillStyle = theme.accent;
-    ctx.font = `900 30px ${FONT}`;
+    ctx.font = `400 18px ${HEAD}`;
     ctx.fillText(this.isLastRoom ? "WHAT?! YOU'RE OUT." : "FINE. NEXT ROOM.", W / 2, y + 42);
     ctx.font = `600 16px ${FONT}`;
     rows.forEach(([label, v], i) => {
@@ -1954,66 +1925,69 @@ const Game = {
   drawPlayer() {
     const p = this.player;
     if (this.invuln > 0 && Math.floor(this.time * 16) % 2) return;
-    const squashY = p.squash > 0 ? 1 - p.squash * 2.2 : 1;
-    const stretchY = !p.grounded ? clamp(1 + Math.abs(p.vy) / 2600, 1, 1.18) : squashY;
-    const sx = 1 / stretchY;
-    const cx = p.x + p.w / 2, by = p.y + p.h;
-
-    if (p.grounded) {
-      ctx.save();
-      ctx.globalAlpha = 0.5;
-      ctx.fillStyle = theme.shadow;
-      ctx.beginPath();
-      ctx.ellipse(cx, by + 2, p.w * 0.6, 4, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    ctx.save();
-    ctx.translate(cx, by);
-    ctx.scale(sx, stretchY);
-    // the prisoner: striped jumpsuit, round eyes
-    ctx.fillStyle = "#f1e7d2";
-    roundRect(-p.w / 2, -p.h, p.w, p.h, 8);
-    ctx.fill();
-    ctx.save();
-    roundRect(-p.w / 2, -p.h, p.w, p.h, 8);
-    ctx.clip();
-    ctx.fillStyle = "#2b2230";
-    for (let i = 0; i < 3; i++) ctx.fillRect(-p.w / 2, -p.h + 18 + i * 6, p.w, 3);
-    ctx.restore();
-    const lookX = p.face * 3;
-    const lookY = clamp(p.vy / 700, -2.5, 2.5);
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.ellipse(-5 + lookX, -p.h + 10, 4.6, 5.4, 0, 0, Math.PI * 2);
-    ctx.ellipse(6 + lookX, -p.h + 10, 4.6, 5.4, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#1a1220";
-    ctx.beginPath();
-    ctx.arc(-5 + lookX + p.face * 1.4, -p.h + 10 + lookY, 2.1, 0, Math.PI * 2);
-    ctx.arc(6 + lookX + p.face * 1.4, -p.h + 10 + lookY, 2.1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    let legs = PLAYER_LEGS.idle;
+    if (!p.grounded) legs = PLAYER_LEGS.jump;
+    else if (Math.abs(p.vx) > 40) legs = Math.floor(this.time * 12) % 2 ? PLAYER_LEGS.run1 : PLAYER_LEGS.run2;
+    const blink = p.grounded && Math.abs(p.vx) < 40 && (this.time % 3.2) > 3.05;
+    const map = [...(blink ? PLAYER_TOP_BLINK : PLAYER_TOP), ...legs];
+    const x = snap(p.x + p.w / 2 - 15), y = snap(p.y + p.h - 33);
+    drawPixelMap(map, PLAYER_PAL, x, y, PX, p.face < 0);
 
     if (this.shield) {
-      ctx.save();
-      ctx.strokeStyle = "rgba(108,184,255,0.85)";
-      ctx.fillStyle = "rgba(108,184,255,0.12)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(cx, p.y + p.h / 2, 26 + Math.sin(this.time * 6) * 1.5, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
-      ctx.restore();
+      ctx.fillStyle = "#6cb8ff";
+      const cx = snap(p.x + p.w / 2), cy = snap(p.y + p.h / 2), rr = 24 + (Math.floor(this.time * 6) % 2) * PX;
+      for (let k = 0; k < 16; k++) {
+        const ang = (k / 16) * Math.PI * 2;
+        ctx.fillRect(snap(cx + Math.cos(ang) * rr), snap(cy + Math.sin(ang) * rr), PX, PX);
+      }
     }
-
     if (p.grounded && Math.abs(p.vx) > 180 && Math.random() < 0.25) {
       spawnDust(p.x + p.w / 2 - p.face * 10, p.y + p.h, 1);
     }
   },
 };
 
+// ---- pixel art (all hand-placed)
+const PLAYER_PAL = { K: "#1b1418", W: "#fbf3e4", P: "#1b1418", O: "#ff8a1f", o: "#c4520c", S: "#f7c9a0" };
+const PLAYER_TOP = [
+  "..KKKKKK..",
+  ".KWWWWWWK.",
+  "KWWWWWWWWK",
+  "KWWWPWWWPK",
+  "KWWWPWWWPK",
+  ".KWWWWWWK.",
+  "KOOOOOOOOK",
+  "KooooooooK",
+  "KOOOOOOOOK",
+];
+const PLAYER_TOP_BLINK = [...PLAYER_TOP.slice(0, 3), "KWWWWWWWWK", "KWWWPWWWPK", ...PLAYER_TOP.slice(5)];
+const PLAYER_LEGS = {
+  idle: [".KoK..KoK.", ".KK...KK.."],
+  run1: ["KoK....KoK", "KK......KK"],
+  run2: ["..KoKKoK..", "..KK.KK..."],
+  jump: [".KoK..KoK.", "KK......KK"],
+};
+const EYE = ["..KKKKK..", ".KWWWWWK.", "KWWRRRWWK", "KWRRBRRWK", "KWWRRRWWK", ".KWWWWWK.", "..KKKKK.."];
+
+// Text with a hard pixel outline (no blur).
+function outlinedText(text, x, y, size, color, align = "center", font = FONT, weight = 700, stroke = 5) {
+  ctx.save();
+  ctx.font = `${weight} ${size}px ${font}`;
+  ctx.textAlign = align;
+  if (stroke > 0) {
+    ctx.lineJoin = "miter";
+    ctx.miterLimit = 2;
+    ctx.lineWidth = stroke;
+    ctx.strokeStyle = "#120c14";
+    ctx.strokeText(text, x, y);
+  }
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
 function roundRect(x, y, w, h, r) {
+  r = 0;   // pixel look: square corners
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
