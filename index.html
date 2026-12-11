@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<meta name="theme-color" content="#14161d" />
+<meta name="theme-color" content="#17130f" />
+<meta name="description" content="TRAPMIND: a rage-bait trap platformer where an AI Trap Master learns how you die." />
 <title>TRAPMIND — the dungeon that learns how you die</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -28,8 +29,11 @@
       <span id="hud-levelname">NOTHING TO SEE HERE</span>
     </div>
     <div class="hud-right">
+      <span id="hud-lives" class="lives" title="lives">&#9829;&#9829;&#9829;</span>
+      <span id="hud-rebuilds" class="rebuilds"></span>
+      <span class="stat" title="score">&#9733;<span id="hud-score">0</span></span>
+      <span class="stat" title="time">&#9201;<span id="hud-time">0:00</span></span>
       <span class="skull">&#9760;</span><span id="hud-deaths">0</span>
-      <span class="hint">R&nbsp;restart</span>
     </div>
   </div>
 
@@ -48,20 +52,43 @@
       <h1 class="title"><span class="t-fable">TRAP</span><span class="t-devil">MIND</span></h1>
       <p class="subtitle">the dungeon that learns how you die. <span class="wink">;)</span></p>
       <button id="play-btn">PLAY</button>
-      <div class="grid-label">levels</div>
+      <div class="grid-label">rooms</div>
       <div id="level-grid"></div>
-      <p class="menu-deaths">total deaths: <span id="menu-deaths">0</span></p>
-      <p class="controls-hint">&larr; &rarr; / A D move &nbsp;&middot;&nbsp; &uarr; / W / SPACE jump &nbsp;&middot;&nbsp; T theme</p>
+      <p class="menu-deaths">best score: <span id="menu-best">none yet</span> &nbsp;&middot;&nbsp; total deaths: <span id="menu-deaths">0</span></p>
+      <div class="how">
+        <p><b>Goal:</b> escape 5 rooms of the Trap Master's dungeon. Reach the door.</p>
+        <p><b>Rules:</b> every room is full of hidden traps. You have <b>3 lives</b> per room, and the traps stay put so you can learn them.
+          Lose all 3 and the <b>AI Trap Master</b> studies how you died and <b>rebuilds the room</b> against your habits.
+          Fail its 3rd rebuild and it wins.</p>
+        <p><b>Score:</b> clear rooms fast, with lives left. Beating a rebuilt room = bonus.</p>
+      </div>
+      <p class="controls-hint">&larr; &rarr; / A D move &nbsp;&middot;&nbsp; &uarr; / W / SPACE jump &nbsp;&middot;&nbsp; R give up a life &nbsp;&middot;&nbsp; T theme</p>
+    </div>
+  </div>
+
+  <!-- TRAP MASTER VERDICT (after losing all lives in a room) -->
+  <div id="verdict" class="hidden">
+    <div class="menu-inner">
+      <div class="tm-eye"></div>
+      <p class="verdict-label">THE TRAP MASTER</p>
+      <p id="verdict-taunt" class="verdict-taunt"></p>
+      <p id="verdict-reason" class="verdict-reason"></p>
+      <button id="verdict-btn">TRY THE NEW ROOM</button>
+      <p id="verdict-src" class="verdict-src"></p>
     </div>
   </div>
 
   <!-- END SCREEN -->
   <div id="end-screen" class="hidden">
     <div class="menu-inner">
-      <h1 class="end-title">YOU BEAT<br>THE DEVIL</h1>
-      <p class="end-sub">...this time.</p>
-      <p class="end-stats">you died <span id="end-deaths">0</span> times. <span id="end-roast"></span></p>
-      <button id="end-menu-btn">BACK TO MENU</button>
+      <h1 class="end-title" id="end-title">YOU ESCAPED</h1>
+      <p class="end-sub" id="end-sub">...this time.</p>
+      <p class="end-stats">score <b id="end-score">0</b> &nbsp;&middot;&nbsp; <span id="end-best"></span><br>
+        rooms <span id="end-rooms">0/5</span> &nbsp;&middot;&nbsp; time <span id="end-time">0:00</span> &nbsp;&middot;&nbsp; deaths <span id="end-deaths">0</span></p>
+      <div class="end-actions">
+        <button id="end-retry-btn">TRY AGAIN</button>
+        <button id="end-menu-btn">MENU</button>
+      </div>
     </div>
   </div>
 </div>
@@ -97,6 +124,9 @@
 }
 </script>
 <script type="module" src="analytics.js"></script>
+<script src="js/trapmind-rules.js"></script>
+<script src="js/telemetry.js"></script>
+<script src="js/trapmaster-client.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

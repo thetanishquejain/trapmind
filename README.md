@@ -4,15 +4,16 @@ A rage-bait trap platformer: human vs AI. You are a prisoner trying to escape a 
 
 > Work in progress — milestone build for the Mesa AI game project.
 
-## Play locally
+## Run locally
 
 ```bash
-npx serve .
-# or
-python -m http.server 8080
+npm install
+npm run dev        # http://localhost:3000
+npm test           # rules, planner, RAG and API checks
 ```
 
-Then open `http://localhost:8080`.
+The Trap Master uses Claude when `ANTHROPIC_API_KEY` is set (copy `.env.example` to `.env.local`).
+Without a key it falls back to its rule-based planner, so the game always works.
 
 ## Controls
 
@@ -20,19 +21,31 @@ Then open `http://localhost:8080`.
 |-----|--------|
 | ← → / A D | Move |
 | ↑ / W / Space | Jump |
-| R | Restart room |
+| R | Give up a life (counts as a death) |
 | M | Mute |
 | T | Toggle dark/light theme |
 | F | Toggle fullscreen |
 
 On mobile, on-screen touch controls appear automatically.
 
-## Planned AI layer (Trap Master)
+## The AI layer (Trap Master)
 
 - **Telemetry**: where you die, jump timing, hesitation before gaps, which traps caught you.
 - **RAG**: a trap knowledge base (what each trap does, what habit it counters, difficulty) plus your death history.
-- **Claude agent**: after 3 lost lives, returns a new trap layout (JSON, validated as beatable) and a taunt about your actual mistakes.
-- **Fallback**: rule-based trap planner and pre-written taunts if the API is unavailable.
+- **Claude agent** (`api/trapmaster.js`): after 3 lost lives, returns a new trap layout as structured JSON plus a taunt about your actual mistakes. Every layout is checked against the room rules before the game uses it.
+- **Fallback**: rule-based trap planner (`js/trapmind-rules.js`) if the API is unavailable or returns a bad layout.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `game.js` | Engine (physics, traps, rendering) + TRAPMIND rooms, lives, scoring |
+| `js/trapmind-rules.js` | Shared rules: rooms, trap slots, habit detection, layout checks, fallback planner |
+| `js/telemetry.js` | Watches how you play (speed, jumps, pauses, deaths per slot) |
+| `js/trapmaster-client.js` | Calls the API on a rebuild, falls back locally if offline |
+| `api/trapmaster.js` | Serverless function: RAG + Claude + validation |
+| `api/_trapnotes.js` | The Trap Master's knowledge base and retrieval |
+| `tests/trapmind.test.js` | Tests |
 
 ## Credits
 

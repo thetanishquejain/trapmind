@@ -1,6 +1,12 @@
 /* ============================================================
-   FABLEDEVIL — a clean little rage platformer ;)
-   Canvas platformer. Every trap is perfectly planned.
+   TRAPMIND — the dungeon that learns how you die.
+   Canvas rage platformer, human vs AI.
+
+   Engine (physics, trap classes, rendering, touch controls) is based on
+   level-devil / FableDevil by Leonxlnx (MIT License, see LICENSE).
+   TRAPMIND adds: rooms built from trap slots, lives, scoring, telemetry
+   (js/telemetry.js) and the AI Trap Master (js/trapmaster-client.js,
+   api/trapmaster.js). Shared rules: js/trapmind-rules.js.
    ============================================================ */
 "use strict";
 
@@ -21,11 +27,11 @@ const FONT = "'Outfit', system-ui, -apple-system, sans-serif";
 // ---------------------------------------------------------------- theme
 const PALETTES = {
   dark: {
-    paper: "#14161d", paper2: "#1c1f29", ink: "#ece8df",
-    grid: "rgba(236,232,223,0.045)", vignette: "rgba(0,0,0,0.30)",
-    danger: "#ff5d52", accent: "#ffb24d", door: "#ffb24d",
-    blood: "#ff5d52", bloodDark: "#b83a31", dust: "#565b69",
-    metal: "#2c3140", crack: "rgba(18,20,27,0.5)", wipe: "#0b0c11",
+    paper: "#17130f", paper2: "#221c16", ink: "#e6d8bd",
+    grid: "rgba(230,216,189,0.05)", vignette: "rgba(0,0,0,0.45)",
+    danger: "#ff5544", accent: "#ff9a3c", door: "#ff9a3c",
+    blood: "#e8413a", bloodDark: "#a92e28", dust: "#5e5446",
+    metal: "#3a3129", crack: "rgba(23,19,15,0.55)", wipe: "#0b0907",
     shadow: "rgba(0,0,0,0.28)",
   },
   light: {
@@ -114,6 +120,7 @@ addEventListener("keydown", (e) => {
   }
   keys[e.code] = true;
   if (e.code === "KeyR" && Game.state === "play") Game.restartLevel(true);
+  if ((e.code === "Enter" || e.code === "Space") && Game.state === "verdict") Game.resumeAfterVerdict();
   if (e.code === "KeyM") setMuteIcon(AudioFX.toggleMute());
   if (e.code === "KeyT") toggleTheme();
   if (e.code === "KeyF") toggleFullscreen();
@@ -1153,539 +1160,82 @@ class Note {
   }
 }
 
-// ================================================================ LEVELS
+// ================================================================ ROOMS (TRAPMIND)
+// Each room = fixed geometry + fixed hand-made tricks + 4 trap slots filled from a layout.
+// The slot rules (positions, allowed types, limits) live in js/trapmind-rules.js.
 const floorSeg = (x0, x1, y = 480) => R(x0, y, x1 - x0, H - y);
 const wallL = () => R(-40, -200, 40, H + 400);
 const wallR = () => R(W, -200, 40, H + 400);
 const roof = (h = 30) => R(0, 0, W, h);
+const { SLOT_X, SLOT_W } = window.TrapRules;
 
-const LEVELS = [
-  // ---------------------------------------------------- 1
-  {
-    name: "NOTHING TO SEE HERE",
-    build: () => ({
-      spawn: { x: 60, y: 440 },
-      door: new Door([{ x: 876, y: 416 }]),
-      solids: [floorSeg(0, 400), floorSeg(500, 960), wallL(), wallR()],
-      traps: [
-        new CollapseFloor(R(400, 480, 100, 60), R(330, 300, 30, 180)),
-        new PopSpikes(760, 480, 80, R(708, 330, 26, 150), { delay: 0.06 }),
-        new Note(210, 430, "just walk to the door :)"),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 2
-  {
-    name: "TRUST ISSUES",
-    build: () => ({
-      spawn: { x: 60, y: 440 },
-      door: new Door([{ x: 876, y: 416 }]),
-      solids: [floorSeg(0, 200), floorSeg(760, 960), wallL(), wallR()],
-      traps: [
-        new CrumblePlatform(R(270, 408, 92, 16), { delay: 0.32 }),
-        new CrumblePlatform(R(430, 360, 92, 16), { delay: 0.32 }),
-        new CrumblePlatform(R(590, 408, 92, 16), { delay: 0.18 }),
-        new FallBlock(R(440, 40, 70, 42), R(430, 200, 92, 170), { floorY: 540 }),
-        new PopSpikes(764, 480, 70, R(700, 330, 20, 150), { delay: 0.02 }),
-        new Note(310, 380, "they look sturdy", { angle: -0.05 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 3
-  {
-    name: "POINTY SITUATION",
-    build: () => ({
-      spawn: { x: 50, y: 440 },
-      door: new Door([{ x: 880, y: 416 }]),
-      solids: [floorSeg(0, 960), wallL(), wallR()],
-      traps: [
-        new PopSpikes(220, 480, 64, null, { period: 1.7, phase: 0.0, holdOut: 0.75 }),
-        new PopSpikes(330, 480, 64, null, { period: 1.7, phase: 0.28, holdOut: 0.75 }),
-        new PopSpikes(440, 480, 64, null, { period: 1.7, phase: 0.56, holdOut: 0.75 }),
-        new PopSpikes(550, 480, 64, null, { period: 1.7, phase: 0.84, holdOut: 0.75 }),
-        new PopSpikes(660, 480, 64, null, { period: 1.7, phase: 1.12, holdOut: 0.75 }),
-        new PopSpikes(790, 480, 76, R(742, 330, 18, 150), { delay: 0.05 }),
-        new Note(120, 420, "find the rhythm", { angle: 0.04 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 4
-  {
-    name: "THE SKY IS FALLING",
-    build: () => ({
-      spawn: { x: 55, y: 440 },
-      door: new Door([{ x: 876, y: 416 }]),
-      solids: [floorSeg(0, 960), roof(40), wallL(), wallR()],
-      traps: [
-        new FallBlock(R(200, 40, 64, 42), R(180, 200, 104, 280)),
-        new FallBlock(R(360, 40, 64, 42), R(340, 200, 104, 280)),
-        new FallBlock(R(520, 40, 64, 42), R(500, 200, 104, 280)),
-        new FallBlock(R(680, 40, 64, 42), R(660, 200, 104, 280)),
-        new FallBlock(R(820, 40, 76, 42), R(770, 200, 40, 280), { shakeTime: 0.04 }),
-        new Note(120, 100, "look up.", { size: 14 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 5  (NEW: moving platform)
-  {
-    name: "GOING UP?",
-    build: () => ({
-      spawn: { x: 60, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
-      solids: [floorSeg(0, 300), floorSeg(620, 960), wallL(), wallR()],
-      traps: [
-        new MovingPlatform(R(300, 452, 100, 16), { toX: 520, speed: 95, pause: 0.5 }),
-        new Note(160, 430, "hop on. free ride :)"),
-        new PopSpikes(806, 480, 70, R(706, 330, 18, 150), { delay: 0.05 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 6  (fleeing door)
-  {
-    name: "COME BACK HERE!",
-    build: () => ({
-      spawn: { x: 60, y: 440 },
-      door: new Door(
-        [
-          { x: 870, y: 416 },
-          { x: 470, y: 416 },
-          { x: 120, y: 416 },
-          { x: 856, y: 288 },
-        ],
-        { fleeDist: 105 }
-      ),
-      solids: [floorSeg(0, 960), R(640, 420, 92, 14), R(800, 352, 160, 16), wallL(), wallR()],
-      traps: [
-        new PopSpikes(652, 420, 68, R(640, 320, 92, 100), { delay: 0.45 }),
-        new Note(760, 250, "it just wants a hug"),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 7  (NEW: conveyor)
-  {
-    name: "TREADMILL DAY",
-    build: () => ({
-      spawn: { x: 150, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
-      solids: [floorSeg(120, 960), wallL(), wallR()],
-      traps: [
-        new Conveyor(R(300, 480, 320, 60), { dir: -1, force: 165 }),
-        new Note(450, 430, "keep walking →"),
-        new PopSpikes(812, 480, 66, R(720, 330, 16, 150), { delay: 0.04 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 8  (sliding hole)
-  {
-    name: "THE FLOOR HATES YOU",
-    build: () => ({
-      spawn: { x: 55, y: 440 },
-      door: new Door([{ x: 880, y: 416 }]),
-      solids: [wallL(), wallR()],
-      traps: [
-        new SlidingHole(0, 960, { gapW: 96, startGap: 760, speed: 150, trigger: R(120, 300, 20, 180) }),
-        new PopSpikes(806, 480, 64, R(756, 330, 16, 150), { delay: 0.03 }),
-        new Note(420, 420, "the hole is friendly", { angle: -0.03 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 9  (NEW: spring)
-  {
-    name: "BOING",
-    build: () => ({
-      spawn: { x: 60, y: 440 },
-      door: new Door([{ x: 884, y: 226 }]),
-      solids: [floorSeg(0, 440), R(480, 290, 480, 16), wallL(), wallR()],
-      traps: [
-        new Spring(360, 480, { power: -1220 }),
-        new Note(160, 430, "trampoline time"),
-        new PopSpikes(700, 290, 60, R(580, 200, 18, 90), { delay: 0.3 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 10 (invert)
-  {
-    name: "?NOISUFNOC",
-    build: () => ({
-      spawn: { x: 55, y: 440 },
-      door: new Door([{ x: 880, y: 416 }]),
-      solids: [floorSeg(0, 350), floorSeg(430, 540), floorSeg(620, 960), wallL(), wallR()],
-      traps: [
-        new InvertZone(R(280, 0, 420, 480)),
-        new StaticSpikes(355, 540, 70, { dir: "up", size: 40 }),
-        new StaticSpikes(545, 540, 70, { dir: "up", size: 40 }),
-        new PopSpikes(700, 480, 64, R(648, 330, 16, 150), { delay: 0.4 }),
-        new Note(490, 300, "sdrawkcab", { size: 18 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 11 (NEW: blink platforms)
-  {
-    name: "NOW YOU SEE IT",
-    build: () => ({
-      spawn: { x: 60, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
-      solids: [floorSeg(0, 250), floorSeg(740, 960), wallL(), wallR()],
-      traps: [
-        new BlinkPlatform(R(300, 430, 96, 16), { period: 1.7, onFrac: 0.62, phase: 0.0 }),
-        new BlinkPlatform(R(444, 400, 96, 16), { period: 1.7, onFrac: 0.62, phase: 0.34 }),
-        new BlinkPlatform(R(588, 430, 96, 16), { period: 1.7, onFrac: 0.62, phase: 0.68 }),
-        new Note(150, 430, "now you don't"),
-        new PopSpikes(806, 480, 66, R(720, 330, 16, 150), { delay: 0.05 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 12 (fake doors)
-  {
-    name: "PICK A DOOR",
-    build: () => ({
-      spawn: { x: 55, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
-      solids: [floorSeg(0, 960), wallL(), wallR()],
-      traps: [
-        new FakeDoor(380, 416, { label: "definitely this one" }),
-        new FakeDoor(600, 416, { label: "or this one?" }),
-        new FallBlock(R(800, 40, 70, 42), R(745, 200, 50, 280), { shakeTime: 0.05 }),
-        new PopSpikes(700, 480, 70, R(560, 330, 30, 150), { delay: 0.85 }),
-        new Note(884 + 19, 396, "scam", { size: 13, angle: 0.06 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 13 (NEW: saw)
-  {
-    name: "SAW IT COMING",
-    build: () => ({
-      spawn: { x: 55, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
-      solids: [floorSeg(0, 960), roof(30), wallL(), wallR()],
-      traps: [
-        new Saw([{ x: 300, y: 444 }, { x: 640, y: 444 }], { r: 24, speed: 165 }),
-        new Saw([{ x: 520, y: 90 }, { x: 520, y: 430 }], { r: 22, speed: 185 }),
-        new Note(150, 430, "perfectly safe"),
-        new PopSpikes(820, 480, 64, R(740, 330, 16, 150), { delay: 0.04 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 14 (crushers)
-  {
-    name: "FLAT EARTH SOCIETY",
-    build: () => ({
-      spawn: { x: 50, y: 440 },
-      door: new Door([{ x: 880, y: 416 }]),
-      solids: [floorSeg(0, 960), roof(36), wallL(), wallR()],
-      traps: [
-        new Crusher(230, 92, { topY: 36, period: 1.9, phase: 0.0 }),
-        new Crusher(450, 92, { topY: 36, period: 1.9, phase: 0.95 }),
-        new Crusher(640, 92, { topY: 36, period: 1.9, phase: 0.45 }),
-        new Crusher(806, 100, { topY: 36, trigger: R(770, 320, 12, 160), slamSpeed: 2100 }),
-        new Note(340, 110, "nice and flat here"),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 15 (NEW: laser)
-  {
-    name: "SAY CHEESE",
-    build: () => ({
-      spawn: { x: 55, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
-      solids: [floorSeg(0, 960), roof(30), wallL(), wallR()],
-      traps: [
-        new Laser({ x: 300, y: 30, len: 418, vertical: true, period: 2.2, warn: 0.55, fire: 0.5, phase: 0.0 }),
-        new Laser({ x: 480, y: 30, len: 418, vertical: true, period: 2.2, warn: 0.55, fire: 0.5, phase: 0.5 }),
-        new Laser({ x: 660, y: 30, len: 418, vertical: true, period: 2.2, warn: 0.55, fire: 0.5, phase: 1.0 }),
-        new Note(150, 430, "hold still"),
-        new PopSpikes(820, 480, 64, R(740, 330, 16, 150), { delay: 0.04 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 16 (NEW: teleporter)
-  {
-    name: "MIND THE GAP",
-    build: () => ({
-      spawn: { x: 55, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
-      solids: [floorSeg(0, 360), floorSeg(620, 960), wallL(), wallR()],
-      traps: [
-        new StaticSpikes(360, 540, 260, { dir: "up", size: 44 }),
-        new Teleporter(300, 432, 648, 432, { w: 30, h: 48, twoWay: false }),
-        new Note(170, 430, "step in →"),
-        new PopSpikes(806, 480, 66, R(720, 330, 16, 150), { delay: 0.05 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 17 (NEW: pendulum)
-  {
-    name: "TICK TOCK",
-    build: () => ({
-      spawn: { x: 55, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
-      solids: [floorSeg(0, 960), roof(30), wallL(), wallR()],
-      traps: [
-        new Pendulum(240, 30, { len: 400, amp: 0.85, speed: 1.6, r: 18, phase: 0.0 }),
-        new Pendulum(470, 30, { len: 400, amp: 0.85, speed: 1.6, r: 18, phase: 1.1 }),
-        new Pendulum(700, 30, { len: 400, amp: 0.85, speed: 1.6, r: 18, phase: 2.2 }),
-        new Note(150, 430, "mind the swing"),
-        new PopSpikes(844, 480, 58, R(764, 330, 14, 150), { delay: 0.04 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 18 (NEW: turret)
-  {
-    name: "INCOMING",
-    build: () => ({
-      spawn: { x: 55, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
-      solids: [floorSeg(0, 960), wallL(), wallR()],
-      traps: [
-        new Turret(942, 430, { dir: -1, period: 1.3, speed: 300, phase: 0.0 }),
-        new Turret(942, 388, { dir: -1, period: 1.7, speed: 250, phase: 0.6 }),
-        new Note(150, 430, "duck! (you can't)"),
-        new PopSpikes(300, 480, 64, null, { period: 1.8, phase: 0, holdOut: 0.7 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 19 (NEW: button + gate)
-  {
-    name: "PRESS TO WIN",
-    build: () => ({
-      spawn: { x: 55, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
-      solids: [floorSeg(0, 960), wallL(), wallR()],
-      traps: [
-        new Button(330, 470, "g", { momentary: false }),
-        new Gate(R(620, 300, 28, 180), "g"),
-        new FakeDoor(720, 416, { label: "this way!" }),
-        new PopSpikes(812, 480, 66, R(740, 330, 16, 150), { delay: 0.05 }),
-        new Note(352, 440, "press to open the gate"),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 20 (NEW: ferries + spikes)
-  {
-    name: "ELEVATOR ACTION",
-    build: () => ({
-      spawn: { x: 55, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
-      solids: [floorSeg(0, 300), floorSeg(660, 960), R(450, 330, 120, 16), wallL(), wallR()],
-      traps: [
-        new StaticSpikes(300, 540, 360, { dir: "up", size: 46 }),
-        new MovingPlatform(R(300, 452, 120, 16), { toY: 320, speed: 62, pause: 0.45 }),
-        new MovingPlatform(R(560, 320, 120, 16), { toY: 452, speed: 62, pause: 0.45, phase: 0.5 }),
-        new Note(150, 430, "going up ↑"),
-        new PopSpikes(812, 480, 64, R(740, 330, 16, 150), { delay: 0.05 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 21 (NEW: conveyor + crushers)
-  {
-    name: "RUNAWAY BELT",
-    build: () => ({
-      spawn: { x: 80, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
-      solids: [floorSeg(0, 960), roof(30), wallL(), wallR()],
-      traps: [
-        new Conveyor(R(260, 480, 420, 60), { dir: 1, force: 150 }),
-        new Crusher(360, 90, { topY: 30, period: 1.7, phase: 0.0 }),
-        new Crusher(520, 90, { topY: 30, period: 1.7, phase: 0.85 }),
-        new Crusher(660, 90, { topY: 30, period: 1.7, phase: 0.4 }),
-        new Note(150, 430, "belt + hammers, fun"),
-        new PopSpikes(812, 480, 64, R(740, 330, 16, 150), { delay: 0.04 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 22 (NEW: springs)
-  {
-    name: "SPRING FEVER",
-    build: () => ({
-      spawn: { x: 60, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
-      solids: [floorSeg(0, 300), floorSeg(460, 650), floorSeg(790, 960), wallL(), wallR()],
-      traps: [
-        new StaticSpikes(300, 540, 160, { dir: "up", size: 44 }),
-        new StaticSpikes(650, 540, 140, { dir: "up", size: 44 }),
-        new Spring(250, 480, { power: -1080 }),
-        new Spring(600, 480, { power: -1080 }),
-        new Note(150, 430, "run and bounce →"),
-        new PopSpikes(820, 480, 64, R(742, 330, 16, 150), { delay: 0.05 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 23 (NEW: blink + saw)
-  {
-    name: "PEEKABOO",
-    build: () => ({
-      spawn: { x: 55, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
-      solids: [floorSeg(0, 260), floorSeg(700, 960), wallL(), wallR()],
-      traps: [
-        new StaticSpikes(260, 540, 440, { dir: "up", size: 46 }),
-        new BlinkPlatform(R(320, 420, 100, 16), { period: 1.6, onFrac: 0.6, phase: 0.0 }),
-        new BlinkPlatform(R(540, 420, 100, 16), { period: 1.6, onFrac: 0.6, phase: 0.5 }),
-        new Saw([{ x: 480, y: 150 }, { x: 480, y: 360 }], { r: 22, speed: 180 }),
-        new Note(150, 430, "time it"),
-        new PopSpikes(806, 480, 66, R(720, 330, 16, 150), { delay: 0.05 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 24 (NEW: turret + laser)
-  {
-    name: "CROSSFIRE",
-    build: () => ({
-      spawn: { x: 55, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
-      solids: [floorSeg(0, 960), roof(30), wallL(), wallR()],
-      traps: [
-        new Turret(942, 430, { dir: -1, period: 1.2, speed: 300 }),
-        new Laser({ x: 430, y: 30, len: 418, vertical: true, period: 2.0, warn: 0.5, fire: 0.45, phase: 0.0 }),
-        new Laser({ x: 620, y: 30, len: 418, vertical: true, period: 2.0, warn: 0.5, fire: 0.45, phase: 0.5 }),
-        new Note(150, 430, "crossfire!"),
-        new PopSpikes(280, 480, 64, null, { period: 1.7, phase: 0, holdOut: 0.7 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 25 (NEW: teleporter + platform)
-  {
-    name: "PORTAL HOPPER",
-    build: () => ({
-      spawn: { x: 55, y: 440 },
-      door: new Door([{ x: 884, y: 196 }]),
-      solids: [floorSeg(0, 300), floorSeg(640, 960), R(760, 260, 200, 16), wallL(), wallR()],
-      traps: [
-        new StaticSpikes(300, 540, 340, { dir: "up", size: 46 }),
-        new MovingPlatform(R(320, 452, 100, 16), { toX: 520, speed: 95, pause: 0.4 }),
-        new Teleporter(700, 432, 820, 222, { w: 30, h: 48, twoWay: false }),
-        new Note(150, 430, "ride, then warp up"),
-        new PopSpikes(806, 260, 60, R(720, 180, 16, 80), { delay: 0.05 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 26 (NEW: pop spikes + lasers)
-  {
-    name: "RHYTHM HELL",
-    build: () => ({
-      spawn: { x: 55, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
-      solids: [floorSeg(0, 960), roof(30), wallL(), wallR()],
-      traps: [
-        new PopSpikes(240, 480, 64, null, { period: 1.5, phase: 0.0, holdOut: 0.7 }),
-        new PopSpikes(360, 480, 64, null, { period: 1.5, phase: 0.3, holdOut: 0.7 }),
-        new PopSpikes(480, 480, 64, null, { period: 1.5, phase: 0.6, holdOut: 0.7 }),
-        new Laser({ x: 600, y: 30, len: 418, vertical: true, period: 1.8, warn: 0.45, fire: 0.4, phase: 0.0 }),
-        new Laser({ x: 720, y: 30, len: 418, vertical: true, period: 1.8, warn: 0.45, fire: 0.4, phase: 0.9 }),
-        new Note(150, 430, "feel the beat"),
-        new PopSpikes(844, 480, 58, R(770, 330, 14, 150), { delay: 0.04 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 27 (NEW: mixed sampler)
-  {
-    name: "KITCHEN SINK",
-    build: () => ({
-      spawn: { x: 55, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
-      solids: [floorSeg(0, 360), floorSeg(540, 960), roof(30), wallL(), wallR()],
-      traps: [
-        new Conveyor(R(120, 480, 200, 60), { dir: 1, force: 120 }),
-        new StaticSpikes(360, 540, 180, { dir: "up", size: 44 }),
-        new MovingPlatform(R(360, 452, 100, 16), { toX: 450, speed: 80, pause: 0.4 }),
-        new Saw([{ x: 660, y: 150 }, { x: 660, y: 360 }], { r: 20, speed: 170 }),
-        new Crusher(770, 90, { topY: 30, period: 1.8, phase: 0.3 }),
-        new Note(150, 430, "a bit of everything"),
-        new PopSpikes(844, 480, 58, R(800, 330, 14, 150), { delay: 0.04 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 28 (NEW: trust nobody)
-  {
-    name: "TRUST NOBODY",
-    build: () => ({
-      spawn: { x: 55, y: 440 },
-      door: new Door([{ x: 884, y: 416 }]),
-      solids: [floorSeg(0, 620), floorSeg(770, 960), wallL(), wallR()],
-      traps: [
-        new FakeDoor(300, 416, { label: "100% real" }),
-        new FakeDoor(520, 416, { label: "trust me" }),
-        new CollapseFloor(R(620, 480, 150, 60), R(560, 300, 30, 180)),
-        new Button(700, 470, "x", { momentary: false }),
-        new FallBlock(R(820, 40, 70, 42), R(790, 200, 40, 280), { shakeTime: 0.05 }),
-        new Note(150, 430, "trust nobody"),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 29 (the gauntlet)
-  {
-    name: "THE OLD GAUNTLET",
-    build: () => ({
-      spawn: { x: 45, y: 440 },
-      door: new Door(
-        [
-          { x: 884, y: 416 },
-          { x: 70, y: 200 },
-        ],
-        { fleeDist: 70 }
-      ),
-      solids: [
-        floorSeg(0, 230), floorSeg(360, 960, 480),
-        R(40, 264, 130, 16), R(205, 336, 90, 14), R(330, 410, 80, 14),
-        wallL(), wallR(),
-      ],
-      traps: [
-        new CollapseFloor(R(230, 480, 130, 60), R(170, 280, 24, 200)),
-        new FallBlock(R(420, 40, 64, 42), R(400, 200, 104, 280)),
-        new SlidingHole(500, 790, { gapW: 88, startGap: 740, speed: 135, trigger: R(470, 300, 20, 180) }),
-        new PopSpikes(800, 480, 70, R(750, 330, 20, 150), { delay: 0.05 }),
-        new PopSpikes(218, 336, 64, R(205, 240, 90, 96), { delay: 0.5 }),
-        new Note(600, 430, "almost there :)"),
-        new Note(105, 240, "ok fine. you earned it.", { size: 13 }),
-      ],
-    }),
-  },
-  // ---------------------------------------------------- 30 (NEW: finale)
-  {
-    name: "THE FINAL FABLE",
-    build: () => ({
-      spawn: { x: 50, y: 440 },
-      door: new Door(
-        [
-          { x: 884, y: 416 },
-          { x: 110, y: 236 },
-        ],
-        { fleeDist: 78 }
-      ),
-      solids: [floorSeg(0, 250), floorSeg(700, 960), R(40, 300, 210, 16), roof(30), wallL(), wallR()],
-      traps: [
-        new Spring(150, 480, { power: -1000 }),
-        new MovingPlatform(R(280, 452, 100, 16), { toX: 560, speed: 100, pause: 0.35 }),
-        new Saw([{ x: 470, y: 150 }, { x: 470, y: 430 }], { r: 22, speed: 190 }),
-        new Laser({ x: 610, y: 30, len: 418, vertical: true, period: 1.9, warn: 0.45, fire: 0.4 }),
-        new PopSpikes(806, 480, 66, R(720, 330, 16, 150), { delay: 0.05 }),
-        new StaticSpikes(250, 540, 450, { dir: "up", size: 44 }),
-        new Note(150, 250, "the devil's last laugh"),
-      ],
-    }),
-  },
-];
+// Build the trap for one slot. Every type here is beatable on its own:
+//   floor_drop     floor shakes and drops when you get close -> jump early over the pit
+//   spikes_pop     spikes pop up just as you arrive          -> slow down, jump over them
+//   block_fall     block above the pad BEFORE the slot       -> don't stop there
+//   ceiling_spikes spikes drop from above if you jump here   -> walk through, don't jump
+function buildSlot(type, x) {
+  const floor = R(x, 480, SLOT_W, H - 480);
+  switch (type) {
+    case "floor_drop":
+      return { solids: [], traps: [new CollapseFloor(floor, R(x - 60, 300, 20, 180), { shakeTime: 0.12 })] };
+    case "spikes_pop":
+      return { solids: [floor], traps: [new PopSpikes(x + 10, 480, 70, R(x - 50, 330, 20, 150), { delay: 0.04 })] };
+    case "block_fall":
+      return { solids: [floor], traps: [new FallBlock(R(x - 72, 40, 64, 42), R(x - 90, 200, 90, 280), { shakeTime: 0.35 })] };
+    case "ceiling_spikes":
+      return { solids: [floor], traps: [new PopSpikes(x, 330, SLOT_W, R(x, 300, SLOT_W, 100), { dir: "down", size: 44 })] };
+    default:
+      return { solids: [floor], traps: [] };
+  }
+}
+
+// Fixed tricks per room: the hand-made Trap Adventure-style gags the AI never touches.
+const ROOM_EXTRAS = {
+  1: () => ({ traps: [new Note(215, 430, "just walk to the door :)")] }),
+  2: () => ({ traps: [new PopSpikes(828, 480, 40, R(806, 330, 8, 150), { delay: 0.03 }), new Note(470, 300, "nearly there!")] }),
+  3: () => ({ traps: [new FakeDoor(816, 416, { label: "EXIT" }), new Note(484, 280, "the exit is right there")] }),
+  4: () => ({ traps: [new InvertZone(R(440, 0, 90, 480)), new Note(485, 300, "?thgir ro tfel", { size: 14 })] }),
+  5: () => ({
+    door: new Door([{ x: 884, y: 416 }, { x: 14, y: 416 }], { fleeDist: 105 }),
+    traps: [new Note(480, 250, "the Warden's door does not like visitors", { size: 14 })],
+  }),
+};
+
+function buildRoom(roomId, layout) {
+  const solids = [floorSeg(0, SLOT_X.s1), wallL(), wallR()];
+  const traps = [];
+  const xs = Object.entries(SLOT_X);
+  xs.forEach(([id, x], i) => {
+    const s = buildSlot(layout[id], x);
+    solids.push(...s.solids);
+    traps.push(...s.traps);
+    const next = i + 1 < xs.length ? xs[i + 1][1] : W;
+    solids.push(floorSeg(x + SLOT_W, next));          // safe pad between slots
+  });
+  const extra = ROOM_EXTRAS[roomId] ? ROOM_EXTRAS[roomId]() : {};
+  return {
+    spawn: { x: 50, y: 440 },
+    door: extra.door || new Door([{ x: 884, y: 416 }]),
+    solids,
+    traps: [...traps, ...(extra.traps || [])],
+  };
+}
 
 const DEATH_LINES = [
   "OUCH.", "LOL.", "SKILL ISSUE.", "SO CLOSE.", "AGAIN?", "PERFECTLY PLANNED.",
-  "YOU FELL FOR IT.", "THE DEVIL LAUGHS.", "CLASSIC.", "WHO PUT THAT THERE?",
-  "OOPS.", "TRY WALKING SLOWER.", "THAT ONE'S ON YOU.", "HE-HE.", "NICE ONE.",
+  "YOU FELL FOR IT.", "THE TRAP MASTER LAUGHS.", "CLASSIC.", "WHO PUT THAT THERE?",
+  "OOPS.", "I SAW THAT COMING.", "THAT ONE'S ON YOU.", "HE-HE.", "NOTED.",
 ];
-const ROASTS = [
-  [0, "wait... flawless?!"],
-  [25, "pretty respectable, honestly."],
-  [75, "the devil enjoyed every single one."],
-  [150, "have you considered walking?"],
-  [9999, "the floor knows you personally now."],
-];
+const ORDINAL = ["", "", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH", "9TH"];
 
 // ================================================================ GAME
 const Game = {
   state: "menu",
-  levelIndex: 0,
+  levelIndex: 0,          // 0-based index into TrapRules.ROOMS
   level: null,
   player: null,
-  deaths: 0,
+  deaths: 0,              // all-time deaths (menu counter)
   invertControls: false,
   flags: {},
   deathT: 0,
@@ -1698,23 +1248,51 @@ const Game = {
   wipeNext: null,
   time: 0,
 
+  // --- TRAPMIND run state
+  run: null,              // { score, time, deaths, rebuildsTotal, rooms: [] }
+  lives: 3,
+  layout: null,           // current trap layout for this room
+  rebuilds: 0,            // rebuilds in the current room
+  roomTime: 0,
+  verdict: null,          // the Trap Master's last rebuild message
+
+  get roomDef() { return TrapRules.ROOMS[this.levelIndex]; },
+
   shake(amt, t) { this.shakeAmt = Math.max(this.shakeAmt, amt); this.shakeT = Math.max(this.shakeT, t); },
 
+  newRun() {
+    this.run = { score: 0, time: 0, deaths: 0, rebuildsTotal: 0 };
+  },
+
+  // Enter a room fresh: default hand-made layout, full lives, fresh telemetry.
+  enterRoom(i) {
+    this.levelIndex = i;
+    this.layout = { ...this.roomDef.defaultLayout };
+    this.lives = TrapRules.LIVES_PER_ROOM;
+    this.rebuilds = 0;
+    this.roomTime = 0;
+    Telemetry.startRoom(this.roomDef.id);
+    this.loadLevel(i);
+  },
+
+  // (Re)build the current room from this.layout. Called on every respawn: the traps stay the same.
   loadLevel(i) {
     this.levelIndex = i;
-    const def = LEVELS[i];
+    const def = this.roomDef;
     this.flags = {};
-    this.level = def.build();
+    this.level = buildRoom(def.id, this.layout);
     this.level.name = def.name;
     this.spawnPlayer();
     stains = [];
     particles.length = 0;
     document.getElementById("hud-levelname").textContent = def.name;
     document.getElementById("hud-levelnum").textContent = i + 1;
+    updateRunHud();
   },
 
   spawnPlayer() {
     const s = this.level.spawn;
+    Telemetry.newLife();
     this.player = {
       x: s.x, y: s.y, w: 26, h: 32,
       vx: 0, vy: 0,
@@ -1723,33 +1301,70 @@ const Game = {
     };
   },
 
+  // R = give up this life (counts as a death, so it can't be used to dodge a rebuild).
   restartLevel(manual = false) {
-    if (manual) { this.deaths++; saveProgress(); updateDeathHud(); }
-    this.loadLevel(this.levelIndex);
-    this.state = "play";
+    if (manual && this.state === "play") { const p = this.player; this.die(p.x + p.w / 2, p.y + p.h / 2, true); }
   },
 
-  die(x, y) {
+  die(x, y, quiet = false) {
     if (this.state !== "play") return;
     this.deaths++;
+    this.run.deaths++;
+    this.lives--;
     saveProgress();
     updateDeathHud();
+    updateRunHud();
+    const hit = Telemetry.onDeath(x);
     AudioFX.death();
-    spawnBlood(x, y);
-    addStain(x, Math.min(y + 20, 478));
+    if (!quiet) { spawnBlood(x, y); addStain(x, Math.min(y + 20, 478)); }
     this.shake(9, 0.3);
     this.state = "dead";
     this.deathT = 0;
-    this.deathLine = DEATH_LINES[Math.floor(Math.random() * DEATH_LINES.length)];
+    // Same spot again? Call it out, Trap Adventure style.
+    const slotType = hit && this.layout[hit.slot];
+    if (hit && hit.count >= 2 && slotType && slotType !== "none" && hit.count < ORDINAL.length) {
+      this.deathLine = `${ORDINAL[hit.count]} TIME. SAME ${Telemetry.labelOf(slotType).toUpperCase()}.`;
+    } else {
+      this.deathLine = DEATH_LINES[Math.floor(Math.random() * DEATH_LINES.length)];
+    }
+  },
+
+  // Out of lives: the Trap Master redesigns the room (or wins, after MAX_REBUILDS).
+  async outOfLives() {
+    if (this.rebuilds >= TrapRules.MAX_REBUILDS) { this.state = "gameover"; showEnd(false); return; }
+    this.state = "rebuilding";
+    showVerdict({ thinking: true });
+    const result = await TrapMasterClient.rebuild(this.roomDef.id, this.layout, Telemetry.summary(), this.rebuilds);
+    if (this.state !== "rebuilding") return;          // player quit to menu meanwhile
+    this.rebuilds++;
+    this.run.rebuildsTotal++;
+    this.verdict = result;
+    this.layout = result.layout;
+    this.lives = TrapRules.LIVES_PER_ROOM;
+    this.state = "verdict";
+    showVerdict(result);
+  },
+
+  // Called when the player dismisses the verdict screen.
+  resumeAfterVerdict() {
+    if (this.state !== "verdict") return;
+    hideVerdict();
+    this.startWipe(() => { this.loadLevel(this.levelIndex); this.state = "play"; });
+    this.state = "respawning";
   },
 
   winLevel() {
     this.state = "win";
     this.winT = 0;
     AudioFX.win();
+    // Score: clear bonus + speed bonus + lives left + "outsmarted the AI" bonus.
+    const pts = 500 + Math.max(0, Math.round(300 - this.roomTime * 5)) + this.lives * 150 + (this.rebuilds > 0 ? 250 : 0);
+    this.run.score += pts;
+    this.lastRoomPts = pts;
+    updateRunHud();
     const done = getDone();
     done[this.levelIndex] = true;
-    localStorage.setItem("fd_done", JSON.stringify(done));
+    localStorage.setItem("tm_done", JSON.stringify(done));
   },
 
   startWipe(cb) { this.wipeDir = 1; this.wipeNext = cb; },
@@ -1772,22 +1387,27 @@ const Game = {
       }
     }
 
-    if (this.state === "play") this.updatePlay(dt);
-    else if (this.state === "dead") {
+    if (this.state === "play") {
+      this.roomTime += dt;
+      this.run.time += dt;
+      this.updatePlay(dt);
+      updateTimerHud();
+    } else if (this.state === "dead") {
       this.deathT += dt;
       for (const t of this.level.traps) t.update(dt, this);
-      if (this.deathT > 0.85) {
+      if (this.deathT > 0.6) {
+        if (this.lives <= 0) { this.outOfLives(); return; }
         this.startWipe(() => { this.loadLevel(this.levelIndex); this.state = "play"; });
         this.state = "respawning";
       }
     } else if (this.state === "win") {
       this.winT += dt;
-      if (this.winT > 0.8) {
+      if (this.winT > 0.9) {
         this.state = "betweenLevels";
-        if (this.levelIndex + 1 >= LEVELS.length) {
-          this.startWipe(() => showEnd());
+        if (this.levelIndex + 1 >= TrapRules.ROOMS.length) {
+          this.startWipe(() => showEnd(true));
         } else {
-          this.startWipe(() => { this.loadLevel(this.levelIndex + 1); this.state = "play"; });
+          this.startWipe(() => { this.enterRoom(this.levelIndex + 1); this.state = "play"; });
         }
       }
     }
@@ -1826,6 +1446,7 @@ const Game = {
       p.coyote = 0;
       p.jumping = true;
       jumpBuffered = 0;
+      Telemetry.onJump(p, this.layout);
       AudioFX.jump();
       spawnDust(p.x + p.w / 2, p.y + p.h, 4);
     }
@@ -1878,17 +1499,11 @@ const Game = {
     }
 
     if (p.y > H + 40) {
-      this.deaths++;
-      saveProgress();
-      updateDeathHud();
-      AudioFX.death();
-      this.state = "dead";
-      this.deathT = 0;
-      this.deathLine = DEATH_LINES[Math.floor(Math.random() * DEATH_LINES.length)];
-      this.shake(6, 0.25);
+      this.die(p.x + p.w / 2, H, true);
       return;
     }
 
+    Telemetry.tick(dt, p, this.layout);
     if (this.level.door.playerWins(p)) this.winLevel();
   },
 
@@ -1946,7 +1561,7 @@ const Game = {
         const a = clamp(this.deathT * 4, 0, 1);
         ctx.globalAlpha = a;
         ctx.fillStyle = theme.danger;
-        ctx.font = `900 58px ${FONT}`;
+        ctx.font = `900 ${this.deathLine.length > 16 ? 40 : 58}px ${FONT}`;
         ctx.textAlign = "center";
         const wob = Math.sin(this.time * 30) * 2 * (1 - this.deathT);
         ctx.fillText(this.deathLine, W / 2 + wob, H / 2 - 30);
@@ -1959,7 +1574,9 @@ const Game = {
         ctx.fillStyle = theme.accent;
         ctx.font = `900 52px ${FONT}`;
         ctx.textAlign = "center";
-        ctx.fillText(this.levelIndex + 1 >= LEVELS.length ? "WHAT?!" : "FINE. NEXT.", W / 2, H / 2 - 40);
+        ctx.fillText(this.levelIndex + 1 >= TrapRules.ROOMS.length ? "WHAT?!" : "FINE. NEXT.", W / 2, H / 2 - 40);
+        ctx.font = `700 22px ${FONT}`;
+        ctx.fillText(`+${this.lastRoomPts || 0}`, W / 2, H / 2);
         ctx.globalAlpha = 1;
       }
     }
@@ -2035,22 +1652,48 @@ function roundRect(x, y, w, h, r) {
 
 // ---------------------------------------------------------------- progress / DOM
 function getDone() {
-  try { return JSON.parse(localStorage.getItem("fd_done")) || {}; } catch { return {}; }
+  try { return JSON.parse(localStorage.getItem("tm_done")) || {}; } catch { return {}; }
 }
-function saveProgress() { localStorage.setItem("fd_deaths", Game.deaths); }
-function loadProgress() {
-  let d = localStorage.getItem("fd_deaths");
-  if (d === null) d = localStorage.getItem("ld_deaths"); // migrate from Level Devil
-  Game.deaths = parseInt(d) || 0;
-  if (!localStorage.getItem("fd_done")) {
-    const old = localStorage.getItem("ld_done");
-    if (old) localStorage.setItem("fd_done", old);
-  }
+function saveProgress() { localStorage.setItem("tm_deaths", Game.deaths); }
+function loadProgress() { Game.deaths = parseInt(localStorage.getItem("tm_deaths")) || 0; }
+function getBest() {
+  try { return JSON.parse(localStorage.getItem("tm_best")) || null; } catch { return null; }
 }
 function updateDeathHud() {
-  document.getElementById("hud-deaths").textContent = Game.deaths;
+  document.getElementById("hud-deaths").textContent = Game.run ? Game.run.deaths : Game.deaths;
   document.getElementById("menu-deaths").textContent = Game.deaths;
 }
+const fmtTime = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+function updateRunHud() {
+  if (!Game.run) return;
+  const max = TrapRules.LIVES_PER_ROOM;
+  document.getElementById("hud-lives").textContent = "♥".repeat(Math.max(0, Game.lives)) + "♡".repeat(Math.max(0, max - Game.lives));
+  document.getElementById("hud-score").textContent = Game.run.score;
+  document.getElementById("hud-rebuilds").textContent =
+    Game.rebuilds ? `rebuilt ×${Game.rebuilds}/${TrapRules.MAX_REBUILDS}` : "";
+  updateDeathHud();
+}
+function updateTimerHud() {
+  if (Game.run) document.getElementById("hud-time").textContent = fmtTime(Game.run.time);
+}
+
+// ---- the Trap Master's verdict screen (shown while it thinks, then with its new plan)
+const verdictEl = document.getElementById("verdict");
+function showVerdict(v) {
+  verdictEl.classList.remove("hidden");
+  const thinking = !!v.thinking;
+  verdictEl.classList.toggle("thinking", thinking);
+  document.getElementById("verdict-taunt").textContent = thinking
+    ? "Out of lives. The Trap Master is studying how you died..."
+    : `“${v.taunt}”`;
+  document.getElementById("verdict-reason").textContent = thinking ? "" : v.reason || "";
+  document.getElementById("verdict-src").textContent = thinking ? "" :
+    (v.ai ? "rebuilt by the AI Trap Master" : "rebuilt by the Trap Master's rulebook (AI offline)") +
+    (v.sources && v.sources.length ? ` · notes: ${v.sources.join(", ")}` : "");
+  document.getElementById("verdict-btn").classList.toggle("hidden", thinking);
+  if (!thinking) AudioFX.laugh();
+}
+function hideVerdict() { verdictEl.classList.add("hidden"); }
 
 const menuEl = document.getElementById("menu");
 const hudEl = document.getElementById("hud");
@@ -2128,15 +1771,18 @@ function buildLevelGrid() {
   grid.innerHTML = "";
   const done = getDone();
   let unlockedUpTo = 0;
-  for (let i = 0; i < LEVELS.length; i++) { if (done[i]) unlockedUpTo = i + 1; }
-  for (let i = 0; i < LEVELS.length; i++) {
+  TrapRules.ROOMS.forEach((_, i) => { if (done[i]) unlockedUpTo = i + 1; });
+  TrapRules.ROOMS.forEach((room, i) => {
     const b = document.createElement("button");
     b.textContent = i + 1;
+    b.title = room.name;
     b.disabled = i > unlockedUpTo;
     if (done[i]) b.classList.add("done");
     b.addEventListener("click", () => startGame(i));
     grid.appendChild(b);
-  }
+  });
+  const best = getBest();
+  document.getElementById("menu-best").textContent = best ? `${best.score} (${best.result})` : "none yet";
 }
 
 function startGame(i) {
@@ -2144,9 +1790,11 @@ function startGame(i) {
   if (IS_TOUCH && !document.fullscreenElement) toggleFullscreen();
   menuEl.classList.add("hidden");
   endEl.classList.add("hidden");
+  hideVerdict();
   hudEl.classList.remove("hidden");
   setTouchControlsVisible(true);
-  Game.loadLevel(i);
+  Game.newRun();
+  Game.enterRoom(i);
   Game.state = "play";
   Game.wipe = 1;
   Game.wipeDir = -1;
@@ -2157,24 +1805,39 @@ function showMenu() {
   updateDeathHud();
   menuEl.classList.remove("hidden");
   endEl.classList.add("hidden");
+  hideVerdict();
   hudEl.classList.add("hidden");
   setTouchControlsVisible(false);
   Game.state = "menu";
 }
 
-function showEnd() {
+// End of a run: escaped (won) or the Trap Master won (game over). Saves your best score.
+function showEnd(won) {
   hudEl.classList.add("hidden");
+  hideVerdict();
   setTouchControlsVisible(false);
   endEl.classList.remove("hidden");
   Game.state = "end";
-  document.getElementById("end-deaths").textContent = Game.deaths;
-  let roast = ROASTS[ROASTS.length - 1][1];
-  for (const [n, t] of ROASTS) { if (Game.deaths <= n) { roast = t; break; } }
-  document.getElementById("end-roast").textContent = roast;
+  const r = Game.run;
+  const roomsCleared = won ? TrapRules.ROOMS.length : Game.levelIndex;
+  document.getElementById("end-title").innerHTML = won ? "YOU ESCAPED<br>THE DUNGEON" : "THE TRAP MASTER<br>WINS";
+  document.getElementById("end-sub").textContent = won
+    ? (r.rebuildsTotal ? `...and you beat ${r.rebuildsTotal} of its rebuilds.` : "...it never even had to try.")
+    : `It rebuilt ${Game.roomDef.name} ${TrapRules.MAX_REBUILDS} times. You didn't adapt.`;
+  document.getElementById("end-deaths").textContent = r.deaths;
+  document.getElementById("end-score").textContent = r.score;
+  document.getElementById("end-time").textContent = fmtTime(r.time);
+  document.getElementById("end-rooms").textContent = `${roomsCleared}/${TrapRules.ROOMS.length}`;
+  const best = getBest();
+  const isBest = r.score > 0 && (!best || r.score > best.score);
+  if (isBest) localStorage.setItem("tm_best", JSON.stringify({ score: r.score, result: won ? "escaped" : `room ${roomsCleared + 1}` }));
+  document.getElementById("end-best").textContent = isBest ? "NEW BEST!" : best ? `best: ${best.score}` : "";
 }
 
 document.getElementById("play-btn").addEventListener("click", () => startGame(0));
 document.getElementById("end-menu-btn").addEventListener("click", showMenu);
+document.getElementById("end-retry-btn").addEventListener("click", () => startGame(0));
+document.getElementById("verdict-btn").addEventListener("click", () => Game.resumeAfterVerdict());
 
 // ---------------------------------------------------------------- layout / overlays sizing
 function fit() {
@@ -2185,7 +1848,7 @@ function fit() {
   const cw = Math.round(W * scale), ch = Math.round(H * scale);
   cv.style.width = cw + "px";
   cv.style.height = ch + "px";
-  for (const el of [menuEl, hudEl, endEl]) {
+  for (const el of [menuEl, hudEl, endEl, verdictEl]) {
     el.style.width = cw + "px";
     el.style.height = el === hudEl ? "auto" : ch + "px";
     el.style.left = `calc(50% - ${cw / 2}px)`;
