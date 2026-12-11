@@ -161,13 +161,16 @@ const ROOM_BUILDERS = {
     solids: [
       ground(0, 190), ground(280, 420), ground(510, 960),
       ledge(640, 750, 410), ledge(790, 960, 340),                       // stairs
-      ledge(80, 300, 270), ledge(390, 560, 270), ledge(650, 760, 270),  // top walkway (slots s4, s3)
+      ledge(80, 300, 270), ledge(390, 560, 270),                         // top walkway (slots s4, s3)
     ],
     ceil: { s1: 292, s2: 292, s3: 30, s4: 30 },
     door: new Door([{ x: 100, y: 206 }]),
     traps: [
       hidden(new FakeDoor(880, 416, { label: "EXIT" }), "fake_door"),
       new Note(350, 440, "just walk to the exit :)"),
+      new RunawayLedge(ledge(650, 760, 270), -45),
+      cause(new HiddenBlock(205, 384, 60), "invisible_block"),
+      cause(new WallArrow(R(560, 400, 40, 80), 957, 462, -1, { speed: 470 * D.hazard }), "arrow"),
       new Shard(235, 400, "r1a"), new Shard(850, 452, "r1b"), new Shard(345, 205, "r1c"),
     ],
   }),
@@ -239,6 +242,8 @@ const ROOM_BUILDERS = {
       cause(new Pendulum(690, 24, { len: 150, amp: 0.9, speed: 1.8 * D.hazard, r: 15 }), "pendulum"),
       hidden(new FakeDoor(100, 206, { label: "EXIT" }), "fake_door"),
       new Note(560, 470, "the exit is up. probably."),
+      cause(new HiddenBlock(272, 384, 66), "invisible_block"),
+      cause(new WallArrow(R(430, 400, 40, 80), 957, 462, -1, { speed: 470 * D.hazard }), "arrow"),
       new PowerUp(225, 245, "shield", "r4p"),
       new Shard(930, 380, "r4a"), new Shard(160, 245, "r4b"), new Shard(700, 150, "r4c"),
     ],
@@ -263,6 +268,7 @@ const ROOM_BUILDERS = {
       new InvertZone(R(370, 140, 130, 120)),
       new Note(435, 130, "?tfel og"),
       new Note(820, 470, "portal →"),
+      cause(new WallArrow(R(300, 400, 40, 80), 957, 462, -1, { speed: 470 * D.hazard }), "arrow"),
       new PowerUp(700, 445, "lantern", "r5p"),
       new Shard(440, 455, "r5a"), new Shard(600, 225, "r5b"), new Shard(150, 225, "r5c"),
     ],
@@ -282,6 +288,7 @@ const ROOM_BUILDERS = {
       new PowerUp(665, 450, "mimic", "r6m"),
       new PowerUp(305, 445, "shield", "r6p"),
       new Note(480, 470, "the Warden is watching"),
+      cause(new HiddenBlock(358, 384, 74), "invisible_block"),
       new Shard(215, 400, "r6a"), new Shard(575, 400, "r6b"), new Shard(860, 440, "r6c"),
     ],
   }),

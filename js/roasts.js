@@ -79,6 +79,18 @@ const Roasts = (() => {
       "Squished like a juice box. A sad, warm juice box.",
       "It slams every 2 seconds. You had 2 whole seconds.",
     ],
+    arrow: [
+      "An arrow. From a wall. At ankle height. You had one job: jump.",
+      "You took an arrow to the knee. Retire, adventurer.",
+      "The wall shot you. The WALL. It doesn't even have arms.",
+      "There was a little hole in the wall. Holes do things here, bro.",
+    ],
+    invisible_block: [
+      "BONK. You headbutted the air and the air won.",
+      "Invisible block. You couldn't see it. I could. I laughed.",
+      "You jumped into nothing and nothing hit back.",
+      "Head, meet block. Block, meet the pit. Pit, meet you.",
+    ],
     door_spikes: [
       "The door was RIGHT THERE. So were my spikes. Surprise!",
       "You walked up to the exit like a hero. Died like a tourist.",

@@ -489,6 +489,111 @@ class CrumblePlatform {
   }
 }
 
+// INVISIBLE BLOCK: nothing there... until you jump into it from below. Bonk, and down you go
+// (usually onto whatever trap is under it). Once found it stays visible for this attempt.
+class HiddenBlock {
+  constructor(x, y, w, h = 24) { this.rect = R(x, y, w, h); this.revealed = false; this.flash = 0; }
+  reset() { this.flash = 0; }
+  update(dt, g) {
+    this.flash = Math.max(0, this.flash - dt);
+    if (this.revealed) return;
+    const p = g.player, r = this.rect;
+    if (p.vy < 0 && aabb(p, r) && p.y > r.y + r.h - 24) {
+      this.revealed = true; this.flash = 0.35;
+      p.y = r.y + r.h; p.vy = 60; p.jumping = false;
+      g.bonkAt = performance.now();
+      AudioFX.land(); spawnDust(p.x + p.w / 2, p.y, 6);
+      g.shake(4, 0.15);
+    }
+  }
+  solids() { return this.revealed ? [this.rect] : []; }
+  kills() { return []; }
+  lanternMark() { return this.revealed ? null : [this.rect.x, this.rect.y + this.rect.h, this.rect.w, "INVISIBLE"]; }
+  draw() {
+    if (!this.revealed) return;
+    const r = this.rect;
+    drawStone(r.x, r.y, r.w, r.h);
+    if (this.flash > 0) {
+      ctx.fillStyle = "#fff3dc";
+      ctx.fillRect(snap(r.x), snap(r.y), snap(r.w), snap(r.h));
+    }
+  }
+}
+
+// WALL ARROW: step on the wrong spot and an arrow shoots out of the wall at shin height. Jump it.
+// The slit in the wall is the only warning.
+class WallArrow {
+  constructor(trigger, fromX, y, dir, opts = {}) {
+    this.trigger = trigger; this.fromX = fromX; this.y = y; this.dir = dir;
+    this.speed = opts.speed ?? 500; this.delay = opts.delay ?? 0;
+    this.reset();
+  }
+  reset() { this.state = "idle"; this.x = this.fromX; this.t = 0; }
+  update(dt, g) {
+    if (this.state === "idle") {
+      if (aabb(g.player, this.trigger)) { this.state = "wait"; this.t = this.delay; }
+    } else if (this.state === "wait") {
+      this.t -= dt;
+      if (this.t <= 0) { this.state = "fly"; AudioFX.pop(); }
+    } else if (this.state === "fly") {
+      this.x += this.dir * this.speed * dt;
+      if (this.x < -60 || this.x > W + 60) this.state = "done";
+    }
+  }
+  solids() { return []; }
+  kills() { return this.state === "fly" ? [R(this.dir < 0 ? this.x : this.x - 30, this.y - 3, 30, 6)] : []; }
+  lanternMark() { return this.state === "idle" ? [this.trigger.x, this.trigger.y + this.trigger.h, this.trigger.w, "ARROW"] : null; }
+  draw() {
+    ctx.fillStyle = BLOCK.line || "#120c14";
+    ctx.fillRect(snap(this.dir < 0 ? this.fromX - 3 : this.fromX - 6), snap(this.y - 6), PX * 3, PX * 4);  // the slit
+    if (this.state !== "fly") return;
+    const d = this.dir, x = snap(this.x), y = snap(this.y);
+    const tail = d < 0 ? x + 30 : x - 30;
+    ctx.fillStyle = "#3a2a1a";
+    ctx.fillRect(Math.min(x, tail), y - 1, 30, PX);                       // shaft
+    ctx.fillStyle = "#d8d8e0";
+    ctx.fillRect(d < 0 ? x - PX : x, y - PX, PX * 2, PX * 3);             // head
+    ctx.fillRect(d < 0 ? x - PX * 2 : x + PX, y, PX, PX);
+    ctx.fillStyle = "#e8202a";
+    ctx.fillRect(d < 0 ? tail - PX * 2 : tail, y - PX * 2, PX * 2, PX * 2); // fletching
+    ctx.fillRect(d < 0 ? tail - PX * 2 : tail, y + PX, PX * 2, PX);
+  }
+}
+
+// RUNAWAY LEDGE: jump for it and it slides out from under your landing. Comes back after a moment.
+class RunawayLedge {
+  constructor(rect, dx, opts = {}) {
+    this.home = { ...rect }; this.dx = dx;
+    this.speed = opts.speed ?? 360; this.reach = opts.reach ?? 120; this.back = opts.back ?? 1.6;
+    this.reset();
+  }
+  reset() { this.rect = { ...this.home }; this.state = "idle"; this.t = 0; }
+  update(dt, g) {
+    const p = g.player, h = this.home;
+    if (this.state === "idle") {
+      const cx = p.x + p.w / 2;
+      const towards = this.dx < 0 ? (p.vx < -20 && cx > h.x + h.w - 10 && cx < h.x + h.w + this.reach)
+                                  : (p.vx > 20 && cx < h.x + 10 && cx > h.x - this.reach);
+      if (!p.grounded && towards && p.y + p.h < h.y + 6) { this.state = "go"; AudioFX.poof(); }
+    } else if (this.state === "go") {
+      const tx = h.x + this.dx, s = Math.sign(this.dx);
+      this.rect.x += s * this.speed * dt;
+      if ((s > 0 && this.rect.x >= tx) || (s < 0 && this.rect.x <= tx)) { this.rect.x = tx; this.state = "away"; this.t = this.back; }
+    } else if (this.state === "away") {
+      this.t -= dt;
+      if (this.t <= 0) this.state = "home";
+    } else if (this.state === "home") {
+      const s = Math.sign(h.x - this.rect.x);
+      this.rect.x += s * this.speed * 0.5 * dt;
+      if (Math.sign(h.x - this.rect.x) !== s) { this.rect.x = h.x; this.state = "idle"; }
+    }
+  }
+  solids() { return [this.rect]; }
+  kills() { return []; }
+  lanternMark() { return [this.home.x, this.home.y, this.home.w, "RUNS AWAY"]; }
+  draw() { drawStone(this.rect.x, this.rect.y, this.rect.w, this.rect.h); }
+}
+
 class SlidingHole {
   constructor(x0, x1, opts = {}) {
     this.x0 = x0; this.x1 = x1;
@@ -1317,6 +1422,7 @@ function drawLanternMarks(g) {
     if (type && type !== "none") mark(sl.x, sl.y, sl.w, TrapRules.TRAP_TYPES[type].label.toUpperCase());
   }
   for (const t of g.level.traps) {
+    if (t.lanternMark) { const m = t.lanternMark(); if (m) mark(...m); continue; }
     if (!t.hidden) continue;
     if (t instanceof Crusher) mark(t.x, t.floorY || 480, t.w, "CRUSHER");
     else if (t instanceof PowerUp) { if (!t.taken()) mark(t.x - 16, t.y + 16, 32, "BOMB"); }
@@ -1353,7 +1459,7 @@ function drawEye(x, y, r, t) {
 // ================================================================ GAME
 const ORDINAL = ["", "", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH", "9TH"];
 const HEADLINES = ["SKILL ISSUE.", "LOL.", "BRUH.", "EMOTIONAL DAMAGE.", "NOOB.", "REALLY?", "GG EZ.", "CLASSIC.", "SPLAT.", "UNINSTALL."];
-const CAUSE_HEADLINE = { fake_door: "IT'S FAKE, GENIUS.", troll_spring: "WHEEE... SPLAT.", mimic: "FREE LIFE? LOL.", giveup: "QUITTER.", pit: "BYE BYE.", trap_crusher: "SO CLOSE. NOT.", ceiling_spikes: "WHY DID YOU JUMP?", trapdoor: "WATCH YOUR STEP.", crumble: "DON'T STAND THERE.", door_spikes: "SO CLOSE. LOL." };
+const CAUSE_HEADLINE = { fake_door: "IT'S FAKE, GENIUS.", troll_spring: "WHEEE... SPLAT.", mimic: "FREE LIFE? LOL.", giveup: "QUITTER.", pit: "BYE BYE.", trap_crusher: "SO CLOSE. NOT.", ceiling_spikes: "WHY DID YOU JUMP?", trapdoor: "WATCH YOUR STEP.", crumble: "DON'T STAND THERE.", door_spikes: "SO CLOSE. LOL.", arrow: "JUMP. THE. ARROW.", invisible_block: "BONK." };
 
 const Game = {
   state: "menu",
@@ -1757,7 +1863,7 @@ const Game = {
     if (p.y > H + 40) {
       const sl = Telemetry.slotAt(p.x + p.w / 2, 470);
       const ty = sl && this.layout[sl];
-      this.die(p.x + p.w / 2, 470, true, ["floor_drop", "trapdoor", "crumble"].includes(ty) ? ty : "pit");
+      this.die(p.x + p.w / 2, 470, true, ["floor_drop", "trapdoor", "crumble"].includes(ty) ? ty : (performance.now() - (this.bonkAt || -1e9) < 2500 ? "invisible_block" : "pit"));
       return;
     }
 
