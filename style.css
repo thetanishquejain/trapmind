@@ -398,3 +398,18 @@ button { font-family: inherit; }
   .how p { font-size: 12px; }
 }
 .habit-none { margin: 0; font-size: 12.5px; color: var(--muted); font-style: italic; }
+
+/* phone held upright: overlays fill the screen and scroll (see fit() in game.js) */
+body.small-screen #menu, body.small-screen #end-screen, body.small-screen #verdict {
+  position: fixed; border-radius: 0; align-items: flex-start; overflow-y: auto; -webkit-overflow-scrolling: touch;
+}
+body.small-screen .menu-inner { max-height: none; overflow: visible; padding: 64px 18px 28px; }
+body.small-screen .menu-grid { flex-direction: column; justify-content: flex-start; gap: 16px; }
+body.small-screen .menu-side, body.small-screen .menu-main { width: 100%; flex: none; }
+body.small-screen .verdict-cols { grid-template-columns: 1fr; }
+body.small-screen #level-grid { grid-template-columns: repeat(2, 1fr); }
+body.small-screen .room-btn { min-width: 0; }
+/* the rotate hint is for gameplay only, never on top of a menu */
+body:has(#menu:not(.hidden)) #rotate-hint, body:has(#verdict:not(.hidden)) #rotate-hint,
+body:has(#end-screen:not(.hidden)) #rotate-hint { display: none; }
+body:has(#verdict:not(.hidden)) #touch-controls, body:has(#end-screen:not(.hidden)) #touch-controls { display: none; }

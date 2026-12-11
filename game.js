@@ -2297,11 +2297,16 @@ function fit() {
   const cw = Math.round(W * scale), ch = Math.round(H * scale);
   cv.style.width = cw + "px";
   cv.style.height = ch + "px";
+  // A phone held upright (or any tiny window) leaves the canvas ~200px tall: the menu, verdict and
+  // end screens would be cut off. Then they cover the whole screen and scroll instead.
+  const small = ch < 400;
+  document.body.classList.toggle("small-screen", small);
   for (const el of [menuEl, hudEl, endEl, verdictEl]) {
-    el.style.width = cw + "px";
-    el.style.height = el === hudEl ? "auto" : ch + "px";
-    el.style.left = `calc(50% - ${cw / 2}px)`;
-    el.style.top = `calc(50% - ${ch / 2}px)`;
+    const full = small && el !== hudEl;
+    el.style.width = (full ? vw : cw) + "px";
+    el.style.height = el === hudEl ? "auto" : (full ? vh : ch) + "px";
+    el.style.left = full ? "0px" : `calc(50% - ${cw / 2}px)`;
+    el.style.top = full ? "0px" : `calc(50% - ${ch / 2}px)`;
   }
   // portrait rotate hint
   const rot = document.getElementById("rotate-hint");
