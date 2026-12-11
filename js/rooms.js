@@ -292,6 +292,248 @@ const ROOM_BUILDERS = {
       new Shard(215, 400, "r6a"), new Shard(575, 400, "r6b"), new Shard(860, 440, "r6c"),
     ],
   }),
+
+  // 7 THE GAUNTLET: a spike wall chases you right across the room. Jump the slots without slowing down.
+  7: (D) => ({
+    spawn: { x: 40, y: 440 }, hue: 10,
+    torches: [[150, 380], [600, 300], [930, 330]],
+    solids: [ground(0, 200), ground(290, 380), ground(470, 560), ground(650, 740), ground(830, 960), ROOF()],
+    ceil: { s1: 30, s2: 30, s3: 30, s4: 30 },
+    door: new Door([{ x: 905, y: 416 }]),
+    traps: [
+      cause(new SpikeWall(R(130, 380, 20, 100), -10, 870, { speed: Math.min(235, 165 * D.hazard) }), "spike_wall"),
+      cause(new FallingSpike(610, { fake: true }), "icicle"),
+      new Note(330, 440, "don't look back"),
+      new Shard(245, 410, "r7a"), new Shard(515, 410, "r7b"), new Shard(785, 410, "r7c"),
+    ],
+  }),
+
+  // 8 THE ICICLE HALL: some icicles drop when you're under them, some drop early, some are decoration.
+  8: (D) => ({
+    spawn: { x: 40, y: 440 }, hue: 195,
+    torches: [[60, 380], [470, 380], [930, 380]],
+    solids: [ground(0, 250), ground(340, 520), ground(610, 760), ground(850, 960), ROOF()],
+    ceil: { s1: 30, s2: 30, s3: 30 },
+    door: new Door([{ x: 905, y: 416 }]),
+    traps: [
+      cause(new FallingSpike(140), "icicle"), cause(new FallingSpike(200, { fake: true }), "icicle"), cause(new FallingSpike(450, { ahead: 150 }), "icicle"),
+      cause(new FallingSpike(680), "icicle"), cause(new FallingSpike(720, { fake: true }), "icicle"), cause(new FallingSpike(870, { ahead: 60 }), "icicle"),
+      new Note(400, 440, "nice ceiling, right?"),
+      new Shard(295, 410, "r8a"), new Shard(565, 410, "r8b"), new Shard(805, 400, "r8c"),
+    ],
+  }),
+
+  // 9 THE FALSE FLOOR: a fake floor at the start, fake spikes with a real bonk above, a fake EXIT,
+  // and one more fake floor right before the real door.
+  9: (D) => ({
+    spawn: { x: 40, y: 440 }, hue: 60,
+    torches: [[60, 380], [520, 380], [930, 380]],
+    solids: [ground(0, 180), ground(300, 470), ground(560, 690), ground(780, 840), ground(880, 960), ROOF()],
+    ceil: { s1: 30, s2: 30 },
+    door: new Door([{ x: 905, y: 416 }]),
+    traps: [
+      cause(new FakeFloor(R(180, 480, 120, 60)), "fake_floor"),
+      cause(new FakeFloor(R(840, 480, 40, 60)), "fake_floor"),
+      new FakeSpikes(375, 480, 44),
+      cause(new HiddenBlock(368, 384, 60), "invisible_block"),
+      hidden(new FakeDoor(610, 416, { label: "EXIT" }), "fake_door"),
+      new Note(90, 440, "the floor is safe here"),
+      new Shard(240, 400, "r9a"), new Shard(515, 410, "r9b"), new Shard(735, 410, "r9c"),
+    ],
+  }),
+
+  // 10 THE ELEVATOR: ride the lift up, walk left along the top. The EXIT down here is fake.
+  10: (D) => ({
+    spawn: { x: 40, y: 440 }, hue: 250,
+    torches: [[200, 380], [700, 140], [930, 380]],
+    solids: [ground(0, 300), ground(390, 960), ledge(60, 250, 200), ledge(340, 520, 200), ROOF()],
+    ceil: { s1: 222, s2: 30 },
+    door: new Door([{ x: 90, y: 136 }]),
+    traps: [
+      new MovingPlatform(R(560, 464, 90, 16), { toY: 200, speed: 90, pause: 0.7 }),
+      cause(new WallArrow(R(440, 120, 40, 80), 957, 182, -1, { speed: 470 * D.hazard }), "arrow"),
+      hidden(new FakeDoor(880, 416, { label: "EXIT" }), "fake_door"),
+      new Note(700, 440, "elevator ↑"),
+      new Shard(345, 420, "r10a"), new Shard(605, 330, "r10b"), new Shard(200, 160, "r10c"),
+    ],
+  }),
+
+  // 11 THE BLINK: platforms over a spike pit that phase in and out. One has a surprise above it.
+  11: (D) => ({
+    spawn: { x: 30, y: 440 }, hue: 300,
+    torches: [[60, 380], [480, 250], [930, 380]],
+    solids: [ground(0, 90), ground(890, 960), ROOF()],
+    ceil: { s1: 30, s2: 30 },
+    door: new Door([{ x: 905, y: 416 }]),
+    traps: [
+      cause(new StaticSpikes(180, 540, 620, { size: 40 }), "pit_spikes"),
+      new BlinkPlatform(R(240, 420, 80, 16), { period: 2.4, onFrac: 0.65, phase: 0.0 }),
+      new BlinkPlatform(R(400, 380, 80, 16), { period: 2.4, onFrac: 0.65, phase: 0.33 }),
+      new BlinkPlatform(R(560, 420, 80, 16), { period: 2.4, onFrac: 0.65, phase: 0.66 }),
+      new BlinkPlatform(R(700, 400, 70, 16), { period: 2.4, onFrac: 0.65, phase: 0.0 }),
+      cause(new HiddenBlock(412, 296, 56), "invisible_block"),
+      new Note(30, 400, "trust the floor :)", { size: 13 }),
+      new Shard(280, 390, "r11a"), new Shard(440, 350, "r11b"), new Shard(600, 390, "r11c"),
+    ],
+  }),
+
+  // 12 THE FLOOD: step on the wrong tile and lava starts rising. Climb the zig-zag to the top.
+  12: (D) => ({
+    spawn: { x: 40, y: 440 }, hue: 20,
+    torches: [[100, 380], [600, 260], [150, 120]],
+    solids: [
+      ground(0, 400), ground(490, 960),
+      ledge(780, 960, 410), ledge(560, 610, 340),            // L1, L2 (slot s3 at 610-700)
+      ledge(400, 520, 270), ledge(250, 310, 270),            // L3 (slot s2 at 310-400)
+      ledge(60, 200, 200), ledge(260, 440, 130),             // L4, L5 (door)
+      ROOF(),
+    ],
+    ceil: { s1: 30, s2: 152, s3: 30 },
+    door: new Door([{ x: 380, y: 66 }]),
+    traps: [
+      cause(new RisingLava(R(600, 400, 30, 80), { speed: 36 * D.hazard, yTop: 140 }), "lava"),
+      new Note(470, 440, "whatever you do, don't stop"),
+      new Shard(440, 420, "r12a"), new Shard(650, 300, "r12b"), new Shard(130, 165, "r12c"),
+    ],
+  }),
+
+  // 13 THE BUTTON: a gate blocks the door. "PRESS ME" drops a block on you. "DON'T PRESS" opens the gate.
+  13: (D) => ({
+    spawn: { x: 40, y: 440 }, hue: 100,
+    torches: [[60, 380], [480, 300], [930, 380]],
+    solids: [ground(0, 140), ground(230, 440), ground(530, 700), ground(790, 960), ROOF()],
+    ceil: { s1: 30, s2: 30, s3: 30 },
+    door: new Door([{ x: 905, y: 416 }]),
+    traps: [
+      new Button(310, 470, "decoy"),
+      cause(new FallBlock(R(300, 26, 64, 42), R(304, 380, 56, 100), { shakeTime: 0.1, floorY: 480 }), "block_fall"),
+      new Button(600, 470, "gate13"),
+      new Gate(R(850, 380, 20, 100), "gate13"),
+      new Note(332, 420, "PRESS ME"), new Note(622, 420, "DON'T PRESS"),
+      new Shard(185, 410, "r13a"), new Shard(485, 410, "r13b"), new Shard(745, 410, "r13c"),
+    ],
+  }),
+
+  // 14 THE CONVEYOR: one belt throws you forward onto a trap, the next drags you back under a saw.
+  14: (D) => ({
+    spawn: { x: 40, y: 440 }, hue: 35,
+    torches: [[60, 380], [550, 380], [930, 380]],
+    solids: [ground(0, 140), ground(510, 600), ground(890, 960), ROOF()],
+    ceil: { s1: 30, s2: 30 },
+    door: new Door([{ x: 905, y: 416 }]),
+    traps: [
+      new Conveyor(R(140, 480, 280, 60), { dir: 1, force: 150 * D.hazard }),
+      new Conveyor(R(600, 480, 200, 60), { dir: -1, force: 110 * D.hazard }),
+      cause(new Saw([{ x: 630, y: 458 }, { x: 780, y: 458 }], { r: 18, speed: 110 * D.hazard }), "saw"),
+      cause(new WallArrow(R(300, 400, 40, 80), 3, 462, 1, { speed: 470 * D.hazard }), "arrow"),
+      new Note(270, 440, "free speed →"),
+      new Shard(280, 400, "r14a"), new Shard(555, 420, "r14b"), new Shard(700, 380, "r14c"),
+    ],
+  }),
+
+  // 15 THE CANNONS: a cannon on each lane. Jump the shots, climb at the far right, walk back left on top.
+  15: (D) => ({
+    spawn: { x: 40, y: 440 }, hue: 160,
+    torches: [[150, 400], [700, 400], [300, 260]],
+    solids: [ground(0, 250), ground(340, 550), ground(640, 960), ledge(880, 960, 410), ledge(80, 450, 340), ledge(540, 860, 340), ROOF()],
+    ceil: { s1: 362, s2: 362, s3: 30 },
+    door: new Door([{ x: 100, y: 276 }]),
+    traps: [
+      cause(new Turret(944, 462, { dir: -1, period: 1.9 / D.hazard, speed: 250 * D.hazard }), "bullet"),
+      cause(new Turret(16, 322, { dir: 1, period: 2.1 / D.hazard, speed: 250 * D.hazard, phase: 0.8 }), "bullet"),
+      new Note(450, 440, "they only shoot a little"),
+      new Shard(295, 410, "r15a"), new Shard(920, 370, "r15b"), new Shard(495, 300, "r15c"),
+    ],
+  }),
+
+  // 16 THE PORTALS: three portals. One drops you on spikes, one sends you home, one goes to the door.
+  16: (D) => ({
+    spawn: { x: 40, y: 440 }, hue: 270,
+    torches: [[100, 380], [480, 300], [930, 100]],
+    solids: [ground(0, 150), ground(240, 420), ground(510, 960), ledge(60, 220, 150), ledge(700, 780, 150), ledge(870, 960, 150), ROOF()],
+    ceil: { s1: 172, s2: 30, s3: 30 },
+    door: new Door([{ x: 905, y: 86 }]),
+    traps: [
+      new Teleporter(300, 432, 110, 102, { twoWay: false }),
+      cause(new StaticSpikes(60, 150, 160), "fake_portal"),
+      new Teleporter(600, 432, 720, 102, { twoWay: false }),
+      new Teleporter(800, 432, 30, 432, { twoWay: false }),
+      new Note(315, 410, "EXIT →"), new Note(615, 410, "nope"), new Note(815, 410, "shortcut"),
+      new Shard(195, 400, "r16a"), new Shard(465, 410, "r16b"), new Shard(825, 110, "r16c"),
+    ],
+  }),
+
+  // 17 THE ICE TOWER: zig-zag up under icicles, with an arrow on the first ledge.
+  17: (D) => ({
+    spawn: { x: 40, y: 440 }, hue: 205,
+    torches: [[100, 380], [860, 300], [120, 140]],
+    solids: [
+      ground(0, 300), ground(390, 960),
+      ledge(780, 960, 410), ledge(540, 620, 340),            // L1, L2 (slot s2 at 620-710)
+      ledge(300, 460, 270), ledge(60, 220, 200), ledge(260, 480, 130),
+      ROOF(),
+    ],
+    ceil: { s1: 292, s2: 30 },
+    door: new Door([{ x: 420, y: 66 }]),
+    traps: [
+      cause(new WallArrow(R(830, 330, 40, 80), 957, 392, -1, { speed: 470 * D.hazard }), "arrow"),
+      cause(new FallingSpike(560, { dir: -1, floorY: 340 }), "icicle"), cause(new FallingSpike(380, { dir: -1, ahead: 70, floorY: 270, y: 150 }), "icicle"),
+      cause(new FallingSpike(330, { fake: true, y: 150 }), "icicle"), cause(new FallingSpike(330, { ahead: 30, floorY: 130 }), "icicle"),
+      new Note(560, 440, "up ↑"),
+      new Shard(345, 420, "r17a"), new Shard(660, 300, "r17b"), new Shard(140, 165, "r17c"),
+    ],
+  }),
+
+  // 18 THE CHASE: the wall is back and faster. Pits, a trap after the pit, and a ledge that runs away.
+  18: (D) => ({
+    spawn: { x: 40, y: 440 }, hue: 340,
+    torches: [[100, 380], [450, 380], [930, 380]],
+    solids: [ground(0, 220), ground(390, 510), ground(600, 640), ground(840, 960), ROOF()],
+    ceil: { s1: 30, s2: 30 },
+    door: new Door([{ x: 905, y: 416 }]),
+    traps: [
+      cause(new SpikeWall(R(110, 380, 20, 100), -10, 880, { speed: Math.min(245, 180 * D.hazard) }), "spike_wall"),
+      new RunawayLedge(R(700, 480, 100, 60), 40, { reach: 140 }),
+      new Note(450, 440, "faster."),
+      new Shard(260, 400, "r18a"), new Shard(670, 390, "r18b"), new Shard(870, 420, "r18c"),
+    ],
+  }),
+
+  // 19 THE LASER GRID: a rolling wave of vertical lasers, and a laser at jump height for jump spammers.
+  19: (D) => ({
+    spawn: { x: 40, y: 440 }, hue: 120,
+    torches: [[60, 380], [470, 300], [930, 380]],
+    solids: [ground(0, 200), ground(290, 520), ground(610, 960), ROOF()],
+    ceil: { s1: 30, s2: 30 },
+    door: new Door([{ x: 905, y: 416 }]),
+    traps: [
+      cause(new Laser({ x: 160, y: 24, len: 456, vertical: true, period: 2.0 / D.hazard, phase: 0.0 }), "laser"),
+      cause(new Laser({ x: 420, y: 24, len: 456, vertical: true, period: 2.0 / D.hazard, phase: 0.33 }), "laser"),
+      cause(new Laser({ x: 700, y: 24, len: 456, vertical: true, period: 2.0 / D.hazard, phase: 0.66 }), "laser"),
+      cause(new Laser({ x: 250, y: 392, len: 400, vertical: false, period: 2.6 / D.hazard, phase: 0.3 }), "laser"),
+      hidden(new FakeDoor(780, 416, { label: "EXIT" }), "fake_door"),
+      new Note(330, 440, "wait for it..."),
+      new Shard(245, 410, "r19a"), new Shard(565, 410, "r19b"), new Shard(860, 440, "r19c"),
+    ],
+  }),
+
+  // 20 THE TRAP MASTER: fake floor, the wall, icicles, a bonk, an arrow, and the door runs back once.
+  20: (D) => ({
+    spawn: { x: 40, y: 440 }, hue: 0,
+    torches: [[100, 380], [560, 300], [930, 380]],
+    solids: [ground(0, 180), ground(350, 400), ground(490, 640), ground(730, 780), ground(870, 960), ROOF()],
+    ceil: { s1: 30, s2: 30, s3: 30, s4: 30 },
+    door: new Door([{ x: 905, y: 416 }, { x: 545, y: 416 }], { fleeDist: 100 }),
+    traps: [
+      cause(new FakeFloor(R(180, 480, 80, 60)), "fake_floor"),
+      cause(new SpikeWall(R(120, 380, 20, 100), -10, 470, { speed: Math.min(235, 165 * D.hazard) }), "spike_wall"),
+      cause(new FallingSpike(320), "icicle"), cause(new FallingSpike(580, { fake: true }), "icicle"), cause(new FallingSpike(800, { ahead: 150 }), "icicle"),
+      cause(new HiddenBlock(650, 384, 70), "invisible_block"),
+      cause(new WallArrow(R(760, 400, 40, 80), 957, 462, -1, { speed: 470 * D.hazard }), "arrow"),
+      new Note(330, 440, "final room. probably."),
+      new Shard(220, 400, "r20a"), new Shard(690, 400, "r20b"), new Shard(860, 440, "r20c"),
+    ],
+  }),
 };
 
 // Build a room from its builder + the current trap layout + difficulty settings.

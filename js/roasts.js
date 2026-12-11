@@ -79,6 +79,35 @@ const Roasts = (() => {
       "Squished like a juice box. A sad, warm juice box.",
       "It slams every 2 seconds. You had 2 whole seconds.",
     ],
+    fake_portal: [
+      "The portal said EXIT. You believed a portal. In my dungeon.",
+      "Teleported straight onto spikes. Express delivery.",
+      "You picked the portal with the sign. Of course you did.",
+    ],
+    icicle: [
+      "You walked under a giant icicle. In a dungeon. Why.",
+      "Death from above. You never once looked up, did you.",
+      "Bonked by a frozen toothpick. Legendary.",
+      "The ceiling dropped one spike. One. Bullseye.",
+    ],
+    spike_wall: [
+      "A wall chased you. A WALL. And it won the race.",
+      "You got outrun by architecture.",
+      "The spike wall moves at walking speed. You stopped to think. Fatal.",
+      "Running away is the only skill this room tests. You failed it.",
+    ],
+    lava: [
+      "The floor is lava. You literally lost the children's game.",
+      "Lava rises slowly. You climbed slower. Impressive.",
+      "Medium rare. Next time try well done.",
+      "You had a whole room to climb. You chose to sightsee.",
+    ],
+    fake_floor: [
+      "You stood on a drawing of a floor. Art critic, are we?",
+      "That floor was fake. Like your confidence.",
+      "Trust issues incoming. Good. You need them here.",
+      "Looked solid. Wasn't. Story of your run.",
+    ],
     arrow: [
       "An arrow. From a wall. At ankle height. You had one job: jump.",
       "You took an arrow to the knee. Retire, adventurer.",

@@ -476,3 +476,9 @@ body { background: #120c14; }
 .tc-btn { background: rgba(18,12,20,0.75); border: 3px solid #fff3dc; color: #fff3dc; }
 .tc-btn.held, .tc-btn:active { background: var(--accent); color: var(--px-ink); border-color: var(--px-ink); transform: none; }
 .logo-eye { display: none; }
+
+/* 20 rooms: compact grid of numbered tiles (the name shows on hover and in the title card) */
+#level-grid { grid-template-columns: repeat(5, 1fr) !important; gap: 6px; width: min(330px, 100%); }
+.room-btn { justify-content: center; padding: 6px 0 !important; min-width: 0; }
+.room-btn span { display: none; }
+.room-btn b { min-width: 30px; text-align: center; font-family: "Press Start 2P", monospace; font-size: 11px; padding: 5px 0; }

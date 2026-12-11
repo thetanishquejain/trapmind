@@ -670,6 +670,130 @@ class StaticSpikes {
   }
 }
 
+// FAKE SPIKES: look exactly like real spikes. Do nothing. They exist to make you jump somewhere worse.
+class FakeSpikes extends StaticSpikes {
+  kills() { return []; }
+  lanternMark() { return [this.x, this.y, this.w, "HARMLESS"]; }
+}
+
+// FAKE FLOOR: looks like solid stone. It is not.
+class FakeFloor {
+  constructor(rect) { this.rect = { ...rect }; }
+  reset() {}
+  update(dt, g) { if (aabb(g.player, this.rect)) g.fakeFloorAt = performance.now(); }
+  solids() { return []; }
+  kills() { return []; }
+  lanternMark() { return [this.rect.x, this.rect.y, this.rect.w, "FAKE FLOOR"]; }
+  draw() { drawStone(this.rect.x, this.rect.y, this.rect.w, this.rect.h); }
+}
+
+// ICICLE: a spike in the ceiling. Some drop when you walk under (ahead = how early), some never do.
+class FallingSpike {
+  constructor(x, opts = {}) {
+    this.x = x; this.top = opts.y ?? 60; this.mount = opts.mount ?? (opts.y == null ? 24 : opts.y); this.w = opts.w ?? 24; this.h = 33;
+    this.ahead = opts.ahead ?? 10; this.fake = opts.fake ?? false; this.floorY = opts.floorY ?? 480;
+    this.dir = opts.dir ?? 1;   // which way the player comes from (1 = from the left)
+    this.reset();
+  }
+  reset() { this.y = this.top; this.vy = 0; this.state = "idle"; this.t = 0; }
+  update(dt, g) {
+    const p = g.player;
+    if (this.state === "idle") {
+      if (this.fake) return;
+      const cx = p.x + p.w / 2;
+      const inRange = this.dir > 0 ? (cx > this.x - this.ahead && cx < this.x + this.w + 20)
+                                   : (cx < this.x + this.w + this.ahead && cx > this.x - 20);
+      if (inRange && p.y > this.top) { this.state = "shake"; this.t = 0.08; }
+    } else if (this.state === "shake") {
+      this.t -= dt;
+      if (this.t <= 0) this.state = "fall";
+    } else if (this.state === "fall") {
+      this.vy += 2600 * dt;
+      this.y += this.vy * dt;
+      if (this.y + this.h >= this.floorY) { this.y = this.floorY - this.h; this.state = "landed"; spawnDust(this.x + this.w / 2, this.floorY, 5); AudioFX.land(); }
+    }
+  }
+  solids() { return []; }
+  kills() { return this.state === "fall" ? [R(this.x + 5, this.y + 6, this.w - 10, this.h - 6)] : []; }
+  lanternMark() { return this.fake || this.state !== "idle" ? null : [this.x - 8, this.top + 40, this.w + 16, "DROPS"]; }
+  draw() {
+    if (this.state === "landed") { ctx.fillStyle = "#8a8296"; ctx.fillRect(snap(this.x + 3), snap(this.floorY - 6), snap(this.w - 6), 6); return; }
+    if (this.top > this.mount + 3) {     // the chain it hangs from (stays when it drops)
+      ctx.fillStyle = "#5a4a60";
+      for (let cy = this.mount; cy < this.top; cy += 9) ctx.fillRect(snap(this.x + this.w / 2 - 1), snap(cy), PX, 6);
+    }
+    const ox = this.state === "shake" ? (Math.random() < 0.5 ? -PX : PX) : 0;
+    const x = snap(this.x + ox), y = snap(this.y);
+    // pixel icicle: stepped triangle pointing down
+    ctx.fillStyle = "#2a2030";
+    ctx.fillRect(x, y, this.w, PX);
+    for (let i = 0; i < 5; i++) {
+      const inset = i * 2;
+      ctx.fillStyle = i < 2 ? "#e8ecff" : "#a8aec8";
+      ctx.fillRect(x + inset + 2, y + PX + i * 6, Math.max(PX, this.w - 4 - inset * 2), 6);
+    }
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(x + 5, y + 2, PX, 10);
+  }
+}
+
+// SPIKE WALL: once you pass the trigger, a wall of spikes chases you across the room. Don't stop.
+class SpikeWall {
+  constructor(trigger, x0, x1, opts = {}) {
+    this.trigger = trigger; this.x0 = x0; this.x1 = x1;
+    this.speed = opts.speed ?? 170; this.top = opts.top ?? 24; this.bottom = opts.bottom ?? 480;
+    this.reset();
+  }
+  reset() { this.x = this.x0; this.state = "idle"; }
+  update(dt, g) {
+    if (this.state === "idle") { if (aabb(g.player, this.trigger)) { this.state = "go"; AudioFX.rumble(); g.shake(3, 0.3); } }
+    else if (this.state === "go") { this.x = Math.min(this.x1, this.x + this.speed * dt); if (this.x >= this.x1) this.state = "done"; }
+  }
+  solids() { return []; }
+  kills() { return this.state === "idle" ? [] : [R(this.x - 30, this.top, 30, this.bottom - this.top)]; }
+  lanternMark() { return this.state === "idle" ? [this.trigger.x, this.trigger.y + this.trigger.h, this.trigger.w, "IT CHASES"] : null; }
+  draw() {
+    if (this.state === "idle") return;
+    const x = snap(this.x);
+    ctx.fillStyle = "#2a2030";
+    ctx.fillRect(0, this.top, x - 12, this.bottom - this.top);
+    ctx.fillStyle = "#5a4a60";
+    for (let y = this.top; y < this.bottom; y += 18) {
+      ctx.fillRect(x - 12, y + 3, 6, 12);
+      ctx.fillRect(x - 6, y + 6, 6, 6);
+    }
+  }
+}
+
+// RISING LAVA: step on the trigger and the floor of the room starts to rise. Climb.
+class RisingLava {
+  constructor(trigger, opts = {}) {
+    this.trigger = trigger; this.y0 = opts.y0 ?? 560; this.yTop = opts.yTop ?? 120; this.speed = opts.speed ?? 40;
+    this.reset();
+  }
+  reset() { this.y = this.y0; this.state = "idle"; this.t = 0; }
+  update(dt, g) {
+    this.t += dt;
+    if (this.state === "idle") { if (aabb(g.player, this.trigger)) { this.state = "rise"; AudioFX.rumble(); g.shake(4, 0.3); } }
+    else if (this.state === "rise") this.y = Math.max(this.yTop, this.y - this.speed * dt);
+  }
+  solids() { return []; }
+  kills() { return this.y < H ? [R(0, this.y + 8, W, H - this.y)] : []; }
+  lanternMark() { return this.state === "idle" ? [this.trigger.x, this.trigger.y + this.trigger.h, this.trigger.w, "LAVA"] : null; }
+  draw() {
+    if (this.y >= H) return;
+    const y = snap(this.y);
+    ctx.fillStyle = "#e8202a"; ctx.fillRect(0, y + 6, W, H - y);
+    ctx.fillStyle = "#ff7a1a";
+    for (let x = 0; x < W; x += 24) {
+      const bob = Math.round(Math.sin(this.t * 4 + x * 0.05) * 1.5) * PX;
+      ctx.fillRect(x, y + bob, 12, 9);
+    }
+    ctx.fillStyle = "#ffcc33";
+    for (let x = 6; x < W; x += 48) ctx.fillRect(x, y + 12 + ((x / 48) % 2) * 9, 6, 3);
+  }
+}
+
 class InvertZone {
   constructor(rect) { this.rect = rect; }
   reset() {}
@@ -1459,7 +1583,7 @@ function drawEye(x, y, r, t) {
 // ================================================================ GAME
 const ORDINAL = ["", "", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH", "9TH"];
 const HEADLINES = ["SKILL ISSUE.", "LOL.", "BRUH.", "EMOTIONAL DAMAGE.", "NOOB.", "REALLY?", "GG EZ.", "CLASSIC.", "SPLAT.", "UNINSTALL."];
-const CAUSE_HEADLINE = { fake_door: "IT'S FAKE, GENIUS.", troll_spring: "WHEEE... SPLAT.", mimic: "FREE LIFE? LOL.", giveup: "QUITTER.", pit: "BYE BYE.", trap_crusher: "SO CLOSE. NOT.", ceiling_spikes: "WHY DID YOU JUMP?", trapdoor: "WATCH YOUR STEP.", crumble: "DON'T STAND THERE.", door_spikes: "SO CLOSE. LOL.", arrow: "JUMP. THE. ARROW.", invisible_block: "BONK." };
+const CAUSE_HEADLINE = { fake_door: "IT'S FAKE, GENIUS.", troll_spring: "WHEEE... SPLAT.", mimic: "FREE LIFE? LOL.", giveup: "QUITTER.", pit: "BYE BYE.", trap_crusher: "SO CLOSE. NOT.", ceiling_spikes: "WHY DID YOU JUMP?", trapdoor: "WATCH YOUR STEP.", crumble: "DON'T STAND THERE.", door_spikes: "SO CLOSE. LOL.", arrow: "JUMP. THE. ARROW.", invisible_block: "BONK.", icicle: "LOOK UP.", spike_wall: "RUN FASTER.", lava: "IT'S HOT.", fake_floor: "FAKE FLOOR. LOL.", fake_portal: "WRONG PORTAL." };
 
 const Game = {
   state: "menu",
@@ -1684,6 +1808,7 @@ const Game = {
     this.layout = result.layout;
     this.lives = TrapRules.LIVES_PER_ROOM;
     this.state = "verdict";
+    this.verdictAt = performance.now();
     showVerdict(result, before);
   },
 
@@ -1701,12 +1826,12 @@ const Game = {
     AudioFX.win();
     const def = this.roomDef;
     const sc = TrapRules.roomScore({
-      roomIndex: this.levelIndex, time: this.roomTime, par: def.par, lives: this.lives,
+      roomIndex: this.levelIndex, time: this.roomTime, par: def.par, lives: Math.max(0, 3 - this.roomDeaths),
       deaths: this.roomDeaths, shards: this.shardsGot.size, rebuilds: this.rebuilds, diff: this.diffId,
     });
     this.run.score += sc.total;
     this.run.rooms.push({ id: def.id, score: sc.total, deaths: this.roomDeaths, time: this.roomTime });
-    this.tally = { ...sc, shards: this.shardsGot.size, lives: this.lives, t: 0 };
+    this.tally = { ...sc, shards: this.shardsGot.size, lives: Math.max(0, 3 - this.roomDeaths), t: 0 };
     this.lastTelemetry = Telemetry.summary();
     this.nextPlan = null;
     if (!this.isLastRoom) {
@@ -1749,6 +1874,8 @@ const Game = {
       this.invuln = Math.max(0, this.invuln - dt);
       this.updatePlay(dt);
       updateTimerHud();
+    } else if (this.state === "verdict") {
+      if (performance.now() - (this.verdictAt || 0) > 4000) this.resumeAfterVerdict();
     } else if (this.state === "dead") {
       this.deathT += dt;
       for (const t of this.level.traps) t.update(dt, this);
@@ -1863,7 +1990,7 @@ const Game = {
     if (p.y > H + 40) {
       const sl = Telemetry.slotAt(p.x + p.w / 2, 470);
       const ty = sl && this.layout[sl];
-      this.die(p.x + p.w / 2, 470, true, ["floor_drop", "trapdoor", "crumble"].includes(ty) ? ty : (performance.now() - (this.bonkAt || -1e9) < 2500 ? "invisible_block" : "pit"));
+      this.die(p.x + p.w / 2, 470, true, ["floor_drop", "trapdoor", "crumble"].includes(ty) ? ty : (performance.now() - (this.bonkAt || -1e9) < 2500 ? "invisible_block" : performance.now() - (this.fakeFloorAt || -1e9) < 2500 ? "fake_floor" : "pit"));
       return;
     }
 
@@ -1995,7 +2122,7 @@ const Game = {
     const t = this.tally;
     const a = clamp(t.t * 4, 0, 1);
     const rows = [
-      ["Room cleared", t.parts.clear], ["Speed bonus", t.parts.speed], [`Lives left × ${t.lives}`, t.parts.lives],
+      ["Room cleared", t.parts.clear], ["Speed bonus", t.parts.speed], [`Few deaths × ${t.lives}`, t.parts.lives],
       ["Flawless", t.parts.flawless], [`Soul shards ${t.shards}/3`, t.parts.shards], ["Beat the rebuild", t.parts.outsmarted],
     ].filter((r) => r[1] > 0);
     ctx.save();
@@ -2138,8 +2265,9 @@ function updateRunHud() {
   document.getElementById("hud-score").textContent = Game.run.score;
   document.getElementById("hud-shards").textContent = `${Game.shardsGot.size}/3`;
   document.getElementById("hud-diff").textContent = Game.D.label;
-  document.getElementById("hud-rebuilds").textContent =
-    Game.rebuilds ? `REBUILT ${Game.rebuilds}/${Game.D.rebuilds}` : "";
+  document.getElementById("hud-rebuilds").textContent = Number.isFinite(Game.D.rebuilds)
+    ? (Game.rebuilds ? `REBUILT ${Game.rebuilds}/${Game.D.rebuilds}` : "")
+    : (Game.rebuilds ? `REBUILT ×${Game.rebuilds}` : "");
   document.getElementById("hud-shield").classList.toggle("hidden", !Game.shield);
   document.getElementById("hud-lantern").classList.toggle("hidden", !Game.lantern);
   updateDeathHud();
@@ -2189,7 +2317,9 @@ function showVerdict(v, before) {
     (v.sources && v.sources.length ? ` · notes used: ${v.sources.join(", ")}` : "");
   document.getElementById("verdict-btn").classList.toggle("hidden", thinking);
   document.getElementById("verdict-left").textContent = thinking ? "" :
-    `Rebuild ${Game.rebuilds} of ${Game.D.rebuilds}. Lose this one ${Game.rebuilds >= Game.D.rebuilds ? "and the Trap Master wins." : "and it rebuilds again."}`;
+    (Number.isFinite(Game.D.rebuilds)
+      ? `Rebuild ${Game.rebuilds} of ${Game.D.rebuilds}. Lose this one ${Game.rebuilds >= Game.D.rebuilds ? "and the Trap Master wins." : "and it rebuilds again."}`
+      : `Rebuild #${Game.rebuilds}. It never runs out. Neither do your deaths.`);
   if (!thinking) AudioFX.laugh();
 }
 function hideVerdict() { verdictEl.classList.add("hidden"); }

@@ -130,7 +130,9 @@ function buildUserPrompt(v, habits, mercy, notes) {
   const habitText = habits.map((h) => `${h.habit} ${h.score} (${Rules.HABITS[h.habit]})`).join("; ");
   const lines = [describeRoom(v)];
   if (v.mode === "rebuild") {
-    lines.push(`This is rebuild number ${v.rebuilds + 1} of ${Rules.difficultyById(v.diff).rebuilds} for this room.`);
+    lines.push(Number.isFinite(Rules.difficultyById(v.diff).rebuilds)
+      ? `This is rebuild number ${v.rebuilds + 1} of ${Rules.difficultyById(v.diff).rebuilds} for this room.`
+      : `This is rebuild number ${v.rebuilds + 1} for this room (endless mode: the player never runs out of tries).`);
     lines.push(`Current layout: ${JSON.stringify(v.layout)}`);
     lines.push(`Mercy slots (must be "none"): ${mercy.length ? mercy.join(", ") : "none"}`);
   }

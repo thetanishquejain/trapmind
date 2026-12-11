@@ -31,9 +31,10 @@ function call(body) {
 (async () => {
   console.log("TRAPMIND tests");
 
-  await test("6 rooms, each with its own name, slots and a valid default layout on every difficulty", () => {
-    assert.strictEqual(R.ROOMS.length, 6);
-    assert.strictEqual(new Set(R.ROOMS.map((r) => r.name)).size, 6);
+  await test("20 rooms, each with its own name, slots and a valid default layout on every difficulty", () => {
+    assert.strictEqual(R.ROOMS.length, 20);
+    assert.strictEqual(new Set(R.ROOMS.map((r) => r.name)).size, 20);
+    assert.deepStrictEqual(R.ROOMS.map((r) => r.id), Array.from({ length: 20 }, (_, i) => i + 1));
     for (const room of R.ROOMS) for (const d of DIFFS) {
       const v = R.validateLayout(room.id, room.defaultLayout, d);
       assert.ok(v.ok || d === "easy", `${room.name} default invalid on ${d}: ${v.errors}`);
@@ -46,9 +47,9 @@ function call(body) {
     assert.ok(last.par >= first.par);
   });
 
-  await test("difficulty modes change lives-per-rebuild, hazards and score multiplier", () => {
+  await test("difficulty modes: endless on easy/normal, limited rebuilds on hard, faster hazards, score multiplier", () => {
     const e = R.difficultyById("easy"), n = R.difficultyById("normal"), h = R.difficultyById("hard");
-    assert.ok(e.rebuilds > n.rebuilds && n.rebuilds > h.rebuilds);
+    assert.ok(!Number.isFinite(e.rebuilds) && !Number.isFinite(n.rebuilds) && Number.isFinite(h.rebuilds) && h.rebuilds > 0);
     assert.ok(h.hazard > n.hazard && n.hazard > e.hazard);
     assert.ok(h.scoreMult > n.scoreMult && n.scoreMult > e.scoreMult);
     assert.ok(R.maxActiveFor(R.ROOMS[5], "hard") >= R.maxActiveFor(R.ROOMS[5], "easy"));
