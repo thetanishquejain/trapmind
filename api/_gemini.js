@@ -8,12 +8,13 @@
  *     always JSON in the exact shape the game expects.
  * The API key is read from GEMINI_API_KEY on the server and sent in a header, never in the URL,
  * and never to the browser.
- * If a model name is not available (404) it tries the next one in MODELS.
+ * If a model is missing (404), overloaded (503/500) or rate-limited (429), or too slow, it tries the
+ * next one in MODELS, all inside one overall time budget (timeoutMs).
  * (Files starting with "_" inside /api are not exposed as endpoints by Vercel.)
  */
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models";
-const MODELS = [...new Set([process.env.GEMINI_MODEL, "gemini-2.5-flash", "gemini-flash-latest"].filter(Boolean))];
+const MODELS = [...new Set([process.env.GEMINI_MODEL, "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"].filter(Boolean))];
 
 const hasKey = () => !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
 
@@ -21,7 +22,12 @@ async function askGemini({ system, user, schema, timeoutMs = 9000, temperature =
   const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (!key) throw new Error("GEMINI_API_KEY is not set");
   let lastErr = null;
-  for (const model of MODELS) {
+  const deadline = Date.now() + timeoutMs;
+  for (const [i, model] of MODELS.entries()) {
+    const left = deadline - Date.now();
+    if (left < 800) break;
+    // Give the first model most of the budget but leave room to try a backup.
+    const budget = i < MODELS.length - 1 ? Math.max(800, Math.round(left * 0.6)) : left;
     const body = {
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: "user", parts: [{ text: user }] }],
@@ -30,7 +36,7 @@ async function askGemini({ system, user, schema, timeoutMs = 9000, temperature =
     // 2.5 Flash thinks by default; the Trap Master needs speed more than deep thought.
     if (/2\.5-flash/.test(model)) body.generationConfig.thinkingConfig = { thinkingBudget: 0 };
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    const timer = setTimeout(() => ctrl.abort(), budget);
     try {
       const res = await fetch(`${BASE}/${encodeURIComponent(model)}:generateContent`, {
         method: "POST",
@@ -39,6 +45,7 @@ async function askGemini({ system, user, schema, timeoutMs = 9000, temperature =
         signal: ctrl.signal,
       });
       if (res.status === 404) { lastErr = new Error(`model ${model} not found`); continue; }
+      if ([429, 500, 503].includes(res.status)) { lastErr = new Error(`Gemini HTTP ${res.status} on ${model}: ${(await res.text()).slice(0, 120)}`); continue; }
       if (!res.ok) throw new Error(`Gemini HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
       const data = await res.json();
       const cand = data.candidates && data.candidates[0];
@@ -47,6 +54,9 @@ async function askGemini({ system, user, schema, timeoutMs = 9000, temperature =
       }
       const text = (cand.content.parts || []).map((p) => p.text || "").join("");
       return { json: JSON.parse(text), model };
+    } catch (err) {
+      if (err.name !== "AbortError") throw err;   // too slow: try the next model
+      lastErr = new Error(`${model} timed out`);
     } finally {
       clearTimeout(timer);
     }
