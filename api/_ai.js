@@ -16,14 +16,15 @@ const OR_URL = "https://openrouter.ai/api/v1/chat/completions";
 // OpenRouter's auto-router, and the first model that answers is remembered and tried first next time.
 const OR_MODELS = [...new Set([
   process.env.OPENROUTER_MODEL,
-  "openrouter/auto",
   "google/gemini-2.5-flash",
+  "google/gemini-2.0-flash-001",
   "openai/gpt-4o-mini",
   "anthropic/claude-3.5-haiku",
   "meta-llama/llama-3.3-70b-instruct",
   "mistralai/mistral-small-3.2-24b-instruct",
   "deepseek/deepseek-chat-v3-0324",
   "qwen/qwen-2.5-72b-instruct",
+  "openrouter/auto",            // last: allowed for more keys, but it may pick a slow model
 ].filter(Boolean))];
 let workingModel = null;
 
@@ -74,6 +75,7 @@ async function askOpenRouter({ system, user, schema, timeoutMs, temperature = 0.
               : { type: "json_object" },
             temperature,
             max_tokens: maxTokens,
+            ...(model === "openrouter/auto" ? { reasoning: { effort: "low" } } : {}),
           }),
           signal: ctrl.signal,
         });
@@ -93,7 +95,7 @@ async function askOpenRouter({ system, user, schema, timeoutMs, temperature = 0.
         return { json, model: `openrouter:${data.model || model}` };
       } catch (err) {
         if (err.name !== "AbortError") throw err;
-        throw new Error(`OpenRouter ${model} timed out. ${fails.join("; ")}`);
+        throw new Error(`OpenRouter ${model} timed out after: ${fails.join("; ") || "nothing"}`);
       } finally {
         clearTimeout(timer);
       }
