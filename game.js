@@ -2283,7 +2283,7 @@ const Game = {
     }
   },
 
-  // Phone held upright: the view shows part of the room and follows the player, looking a little
+  // Zoomed view (phone upright, or a squarer screen sideways): shows part of the room and follows the player, looking a little
   // ahead in the direction they face. Returns the view's left edge in world units, on the pixel grid.
   followCam(iw) {
     const p = this.player;
@@ -2819,39 +2819,20 @@ document.getElementById("hud-menu").addEventListener("click", () => {
 function fit() {
   const vw = window.innerWidth;
   const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
-  const pad = IS_TOUCH ? 0 : 36;
   const safe = safeInsets();
   const root = document.documentElement.style;
-  // Phone held sideways: a bar on each side holds the thumb buttons, so they never cover the game.
-  // The bars include the notch / rounded-corner inset, or the buttons slide onto the game on iPhones.
-  const side = IS_TOUCH && vw > vh;
-  // Phone held upright: game full width at the top, HUD above it, big buttons right under it.
+  // Sideways (touch): a bar on each side holds the thumb buttons, so they never cover the game; the
+  // bars include the notch inset. Upright (touch): HUD on top, game, then a button panel below.
   const upright = IS_TOUCH && vh >= vw;
-  const inset = Math.max(safe.l, safe.r);
-  const gutter = side ? Math.round(Math.max(Math.min(150, Math.max(118, vw * 0.14)), inset + 118)) : 0;
-  document.body.classList.toggle("tc-side", side);
+  if (upright) hudEl.style.width = vw + "px";
+  const hudH = upright && !hudEl.classList.contains("hidden") ? hudEl.offsetHeight : 0;
+  const L = layoutFor(vw, vh, safe, hudH, IS_TOUCH);
+  const { cw, ch, iw, top } = L;
+  document.body.classList.toggle("tc-side", L.side);
   document.body.classList.toggle("tc-portrait", upright);
-  root.setProperty("--gutter", gutter + "px");
-  root.setProperty("--inset", inset + "px");
-  let cw, ch, iw = W, top = 0;
-  if (upright) {
-    // Upright phone: HUD strip on top, a controller panel at the bottom, and the game fills the
-    // height in between. It is zoomed in (the view follows the player) but always shows at least
-    // 60% of the room's width, so traps ahead stay in sight.
-    hudEl.style.width = vw + "px";
-    const hudH = hudEl.classList.contains("hidden") ? 0 : hudEl.offsetHeight;
-    const ctlH = Math.round(Math.min(220, Math.max(170, vh * 0.27))) + safe.b;
-    top = safe.t + Math.max(hudH, 44);
-    const availH = vh - top - ctlH - 6;
-    const frac = clamp(vw / (availH * W / H), 0.6, 1);
-    iw = Math.round((W * frac) / PX) * PX;
-    cw = vw; ch = Math.round((vw * H) / iw);
-    // any height left over goes to the controller panel, not to empty bands around the game
-    root.setProperty("--ctl-h", Math.max(ctlH, vh - top - ch) + "px");
-  } else {
-    const scale = Math.min((vw - pad - gutter * 2) / W, (vh - pad) / H);
-    cw = Math.round(W * scale); ch = Math.round(H * scale);
-  }
+  root.setProperty("--gutter", L.gutter + "px");
+  root.setProperty("--inset", Math.max(safe.l, safe.r) + "px");
+  if (upright) root.setProperty("--ctl-h", L.panel + "px");
   if (cv.width !== iw) cv.width = iw;
   cv.style.width = cw + "px";
   cv.style.height = ch + "px";
@@ -2886,6 +2867,43 @@ function fit() {
   const rot = document.getElementById("rotate-hint");
   if (rot) rot.classList.remove("show");
 }
+// Where the game goes on a screen of any shape (phones, Flip, Fold, tablets, desktop).
+// The world is a fixed 16:9 room, so on a screen of another shape the game zooms in instead of
+// leaving empty bars: the view follows the player and always shows at least ZOOM_MIN of the
+// room's width (40% upright, 60% sideways), so the traps ahead stay in sight.
+// Returns the canvas size on screen (cw x ch), the world width it shows (iw), the space above it
+// (top, upright only) and the height of the button panel (panel, upright only).
+const ZOOM_MIN_UPRIGHT = 0.4, ZOOM_MIN_SIDE = 0.6;
+function layoutFor(vw, vh, safe, hudH, touch) {
+  const side = touch && vw > vh, upright = touch && vh >= vw;
+  const pad = touch ? 0 : 36;
+  const inset = Math.max(safe.l, safe.r);
+  const gutter = side ? Math.round(Math.max(Math.min(150, Math.max(118, vw * 0.14)), inset + 118)) : 0;
+  const zoomTo = (boxW, boxH, min) => {
+    const frac = clamp((boxW / boxH) / (W / H), min, 1);
+    return Math.round((W * frac) / PX) * PX;
+  };
+  if (upright) {
+    // HUD strip on top, a button panel at the bottom, the game fills the height in between.
+    const ctl = Math.round(clamp(vh * 0.25, 170, 240)) + safe.b;
+    const top = safe.t + Math.max(hudH, 44);
+    const iw = zoomTo(vw, vh - top - ctl - 6, ZOOM_MIN_UPRIGHT);
+    const ch = Math.round((vw * H) / iw);
+    // any height left over goes to the button panel, not to empty bands around the game
+    return { side, upright, gutter, iw, cw: vw, ch, top, panel: Math.max(ctl, vh - top - ch) };
+  }
+  const boxW = vw - pad - gutter * 2, boxH = vh - pad;
+  if (side && boxW / boxH < W / H) {
+    // Sideways on a squarer screen (Fold, tablets): fill the height and zoom, no bars above and below.
+    const iw = zoomTo(boxW, boxH, ZOOM_MIN_SIDE);
+    let cw = Math.round(boxW), ch = Math.round((cw * H) / iw);
+    if (ch > boxH) { ch = Math.round(boxH); cw = Math.round((ch * iw) / H); }
+    return { side, upright, gutter, iw, cw, ch, top: 0, panel: 0 };
+  }
+  const scale = Math.min(boxW / W, boxH / H);
+  return { side, upright, gutter, iw: W, cw: Math.round(W * scale), ch: Math.round(H * scale), top: 0, panel: 0 };
+}
+
 // env(safe-area-inset-*) read through a probe element (0 on phones without a notch)
 let safeProbe = null;
 function safeInsets() {
