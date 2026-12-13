@@ -19,9 +19,10 @@ const PORT = +process.env.PORT || +process.argv[2] || 3000;
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
+  ".mp3": "audio/mpeg",
 };
 // Only the game's own files are served (never .env.local, api/ source, tests, etc.).
-const PUBLIC = ["/index.html", "/game.js", "/style.css", "/analytics.js", "/js/"];
+const PUBLIC = ["/index.html", "/game.js", "/style.css", "/analytics.js", "/js/", "/sfx/"];
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");

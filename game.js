@@ -175,9 +175,41 @@ const AudioFX = (() => {
   document.addEventListener("visibilitychange", () => { if (ac) (document.hidden ? ac.suspend() : ac.resume()); });
   try { muted = localStorage.getItem("trapmind_muted") === "1"; } catch {}
 
+  // ---- meme sounds: real clips that WE add as files in /sfx (fahh.mp3, bruh.mp3, boom.mp3,
+  // trombone.mp3, airhorn.mp3). A missing file just stays silent. Loaded once, played through
+  // WebAudio so mute and music ducking work the same as every other sound.
+  const MEMES = ["fahh", "bruh", "boom", "trombone", "airhorn"];
+  const clips = {};
+  let memesLoaded = false, lastMeme = 0;
+  function loadMemes() {
+    if (memesLoaded) return; memesLoaded = true;
+    for (const name of MEMES) {
+      fetch(`sfx/${name}.mp3`)
+        .then((r) => (r.ok ? r.arrayBuffer() : null))
+        .then((b) => b && new Promise((ok, bad) => ac.decodeAudioData(b, ok, bad)))
+        .then((buf) => { if (buf) clips[name] = buf; })
+        .catch(() => {});
+    }
+  }
+  function meme(kind) {
+    const buf = clips[kind];
+    if (!buf || muted) return;
+    const now = performance.now();
+    if (now < lastMeme) return;                        // never stack memes: wait for the last one to finish
+    lastMeme = now + Math.max(1400, buf.duration * 1000); duck();
+    const a = ensure(), s = a.createBufferSource(), g = a.createGain();
+    s.buffer = buf; g.gain.value = 0.9;
+    s.connect(g).connect(a.destination); s.start();
+  }
+
   return {
-    init: () => { const a = ensure(); if (!musicOn && !muted) music(true); return a; },
+    init: () => {
+      const a = ensure(); if (!musicOn && !muted) music(true);
+      loadMemes();
+      return a;
+    },
     music,
+    meme,
     jump: () => tone(330, 0.12, "square", 0.08, 260),
     land: () => noise(0.06, 0.10, 500),
     death: () => { duck(); noise(0.25, 0.3, 700); tone(160, 0.3, "sawtooth", 0.14, -110); },
@@ -1705,6 +1737,9 @@ const ORDINAL = ["", "", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH", "9TH"]
 const HEADLINES = ["SKILL ISSUE.", "LOL.", "BRUH.", "EMOTIONAL DAMAGE.", "NOOB.", "REALLY?", "GG EZ.", "CLASSIC.", "SPLAT.", "UNINSTALL."];
 const CAUSE_HEADLINE = { fake_door: "IT'S FAKE, GENIUS.", troll_spring: "WHEEE... SPLAT.", mimic: "FREE LIFE? LOL.", giveup: "QUITTER.", pit: "BYE BYE.", trap_crusher: "SO CLOSE. NOT.", ceiling_spikes: "WHY DID YOU JUMP?", trapdoor: "WATCH YOUR STEP.", crumble: "DON'T STAND THERE.", door_spikes: "SO CLOSE. LOL.", arrow: "JUMP. THE. ARROW.", invisible_block: "BONK.", icicle: "LOOK UP.", spike_wall: "RUN FASTER.", lava: "IT'S HOT.", fake_floor: "FAKE FLOOR. LOL.", fake_portal: "WRONG PORTAL." };
 
+// The room's trick objects, built to fool you. The first time one gets you, it's a surprise (FAHH).
+const SNEAKY_CAUSES = new Set(["fake_door", "troll_spring", "mimic", "invisible_block", "fake_floor", "fake_portal"]);
+
 const Game = {
   state: "menu",
   levelIndex: 0,          // 0-based index into TrapRules.ROOMS
@@ -1868,7 +1903,13 @@ const Game = {
     { const sp = this.level.spawn, d = this.level.door.pos;
       const start = Math.hypot(sp.x + 13 - (d.x + 19), sp.y + 16 - (d.y + 32)) || 1;
       const pct = Math.round(clamp(1 - (this.bestDist ?? start) / start, 0, 0.99) * 100);
-      this.deathSub = pct >= 40 ? (pct >= 90 ? `${pct}% THERE. SO CLOSE. LOL.` : `YOU WERE ${pct}% THERE.`) : ""; }
+      this.deathSub = pct >= 40 ? (pct >= 90 ? `${pct}% THERE. SO CLOSE. LOL.` : `YOU WERE ${pct}% THERE.`) : "";
+      // Meme sound for the death (out of lives gets the sad trombone in outOfLives instead).
+      if (this.lives > 0) {
+        if (this.unexpectedDeath(hit, cause, pct)) AudioFX.meme("fahh");
+        else if (this.lifeT < 1.2) AudioFX.meme("bruh");
+        else if (Math.random() < 0.25) AudioFX.meme("boom");
+      } }
     this.bestDist = Infinity;
     // The roast.
     const door = this.level.door.pos;
@@ -1906,6 +1947,19 @@ const Game = {
     });
   },
 
+  // FAHH on the surprising deaths (about 1 in 3), never twice in a row.
+  unexpectedDeath(hit, cause, pct) {
+    if (cause === "giveup") return false;
+    this.sinceFahh = (this.sinceFahh ?? 9) + 1;
+    if (this.sinceFahh < 2) return false;                                      // the last death already had one
+    const surprise = pct >= 80                                                 // almost at the door
+      || (SNEAKY_CAUSES.has(cause) && hit && hit.causeCount === 1)             // first time a trick gets you
+      || (hit && hit.slot !== "base" && hit.count === 1 && Math.random() < 0.5) // a trap's first kill at this spot
+      || Math.random() < 0.3;                                                  // and now and then, just because
+    if (surprise) this.sinceFahh = 0;
+    return surprise;
+  },
+
   say(text, ai) { this.roast = { text, ai, t: 0 }; },
 
   collectShard(s) {
@@ -1930,6 +1984,7 @@ const Game = {
 
   // Out of lives: the Trap Master redesigns the room (or wins, after its last rebuild).
   async outOfLives() {
+    AudioFX.meme("trombone");
     if (this.rebuilds >= this.D.rebuilds) { this.state = "gameover"; showEnd(false); return; }
     this.state = "rebuilding";
     showVerdict({ thinking: true });
@@ -1958,6 +2013,7 @@ const Game = {
     this.state = "win";
     this.winT = 0;
     AudioFX.win();
+    setTimeout(() => AudioFX.meme("airhorn"), 420);
     const def = this.roomDef;
     const sc = TrapRules.roomScore({
       roomIndex: this.levelIndex, time: this.roomTime, par: def.par, lives: Math.max(0, 3 - this.roomDeaths),
