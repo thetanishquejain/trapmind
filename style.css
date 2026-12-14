@@ -462,7 +462,7 @@ body { background: #120c14; }
 }
 .big-btn:hover { background: #ffe066; }
 .big-btn:active { transform: translateY(6px); box-shadow: 0 0 0 var(--accent-press), 0 0 0 3px var(--px-ink); }
-.big-btn.ghost { background: #fff3dc; box-shadow: 0 6px 0 #c9b9a0, 0 6px 0 3px var(--px-ink); }
+.big-btn.ghost { background: #fff3dc; color: #120c14; box-shadow: 0 6px 0 #c9b9a0, 0 6px 0 3px var(--px-ink); }
 .diff-btn, .room-btn {
   background: var(--px-ink); color: var(--fg); border: 3px solid #fff3dc; box-shadow: 3px 3px 0 rgba(0,0,0,0.6);
   font-weight: 700;
@@ -576,3 +576,5 @@ body.tc-portrait .tc-mid > * { pointer-events: auto; }
 body.tc-portrait #tc-restart, body.tc-portrait .tc-mid .ic-btn { position: static; width: 44px; height: 44px; opacity: 0.9; }
 body.tc-portrait #rotate-hint { display: none !important; }
 .tc-mid:empty { display: none; }
+
+.report-btn { margin-top: 12px; font-size: 13px; padding: 10px 18px; }

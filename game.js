@@ -178,7 +178,7 @@ const AudioFX = (() => {
   // ---- meme sounds: real clips that WE add as files in /sfx (fahh.mp3, bruh.mp3, boom.mp3,
   // trombone.mp3, airhorn.mp3). A missing file just stays silent. Loaded once, played through
   // WebAudio so mute and music ducking work the same as every other sound.
-  const MEMES = ["fahh", "bruh", "boom", "trombone", "airhorn"];
+  const MEMES = ["fahh"];                    // clips we ship; add a name here when its file is in /sfx
   const clips = {};
   let memesLoaded = false, lastMeme = 0;
   function loadMemes() {
@@ -1892,6 +1892,7 @@ const Game = {
     saveProgress();
     updateRunHud();
     const hit = Telemetry.onDeath(x, y, cause);
+    { const c = (this.run.causes ||= {}); c[cause] = (c[cause] || 0) + 1; }   // for the play report
     AudioFX.death();
     if (!quiet) { spawnBlood(x, y); addStain(x, Math.min(y + 20, 478)); }
     this.shake(9, 0.3);
@@ -1939,7 +1940,8 @@ const Game = {
     }
     this.layout = { ...next };
     const n = Object.keys(def.slots).filter((k) => before[k] !== this.layout[k]).length;
-    this.moved = { n, ai, t: -0.7 };
+    this.moved = { n, ai, t: -0.7, ...explainMove(def, before, this.layout, TrapRules.detectHabits(tele.stats), hit) };
+    if (this.moved.habit) { const hb = (this.run.habits ||= {}); hb[this.moved.habit] = (hb[this.moved.habit] || 0) + 1; }
     const basedOn = { ...this.layout };
     const roomAtAsk = def.id;
     TrapMasterClient.react(def.id, basedOn, tele, this.diffId, death).then((r) => {
@@ -2043,7 +2045,7 @@ const Game = {
     updateParticles(dt);
     if (this.roast) this.roast.t += dt;
     if (this.intro) { this.intro.t += dt; if (this.intro.t > 3.2) this.intro = null; }
-    if (this.moved) { this.moved.t += dt; if (this.moved.t > 2) this.moved = null; }
+    if (this.moved) { this.moved.t += dt; if (this.moved.t > 3.3) this.moved = null; }
 
     if (this.wipeDir !== 0) {
       this.wipe += this.wipeDir * dt * 3;
@@ -2243,9 +2245,12 @@ const Game = {
     if (zoomed) ctx.translate(-camX, 0);  // signs in the world move with the camera
     for (const t of worldText) outlinedText(t.text, t.x, t.y, t.size, t.color, t.align, FONT, 700, t.stroke ?? 5);
     ctx.restore();
+    // Screen messages are laid out for the full 960 width. On a zoomed (narrow) view they shrink, but
+    // never below the size of a 640-wide layout, so they stay readable; ovW is the width they get.
+    this.ovW = W;
     if (iw < W) {
-      // screen messages keep their full-screen layout, shrunk to fit the narrower view
-      const k = iw / W;
+      const k = Math.min(1, Math.max(iw / W, iw / 640));
+      this.ovW = iw / k;
       ctx.translate(iw / 2, H / 2); ctx.scale(k, k); ctx.translate(-W / 2, -H / 2);
     }
     if (this.level) {
@@ -2305,8 +2310,9 @@ const Game = {
     ctx.save();
     ctx.globalAlpha = a;
     ctx.font = `700 20px ${FONT}`;
-    const lines = wrapText(r.text, 600);
-    const w = snap(Math.min(760, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 96));
+    const ovW = this.ovW || W;
+    const lines = wrapText(r.text, Math.min(600, ovW - 130));
+    const w = snap(Math.min(760, ovW - 16, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 96));
     const h = snap(28 + lines.length * 26);
     const x = snap(W / 2 - w / 2), y = snap(r.t < 0.12 ? 66 : 72);
     ctx.fillStyle = "#120c14"; ctx.fillRect(x - 6, y - 6, w + 12, h + 12);
@@ -2320,14 +2326,20 @@ const Game = {
     ctx.restore();
   },
 
+  // After a death: what the Trap Master noticed about you, and what it did about it.
   drawMoved() {
     const m = this.moved;
-    if (m.t > 1.9) return;
+    if (m.t > 3.2) return;
     const blink = Math.floor(m.t * 6) % 2 === 0 || m.t > 0.6;
     if (!blink) return;
+    const maxW = (this.ovW || W) - 40;
     const what = m.n === 1 ? "1 TRAP" : `${m.n} TRAPS`;
-    outlinedText(`I MOVED ${what}. HAVE FUN.`, W / 2, H - 70, 18, "#ffcc33", "center", HEAD, 400, 6);
-    if (m.ai) outlinedText("the AI picked the spots from your last death", W / 2, H - 46, 14, "#7ee6ff", "center", FONT, 700, 4);
+    const l1 = m.noticed || `I MOVED ${what}.`;
+    const l2 = m.did || (m.noticed ? `SO I MOVED ${what}.` : "HAVE FUN.");
+    outlinedText(l1, W / 2, H - 92, fitSize(l1, 20, HEAD, 400, maxW), "#ffcc33", "center", HEAD, 400, 6);
+    outlinedText(l2, W / 2, H - 64, fitSize(l2, 16, HEAD, 400, maxW), "#fff3dc", "center", HEAD, 400, 6);
+    const tag = m.ai ? "the AI read your moves and picked this" : "the Trap Master read your moves";
+    outlinedText(tag, W / 2, H - 40, fitSize(tag, 16, FONT, 700, maxW), "#7ee6ff", "center", FONT, 700, 4);
   },
 
   drawIntro() {
@@ -2505,6 +2517,41 @@ const INMATE_LEGS = {
 const EYE = ["..KKKKK..", ".KWWWWWK.", "KWWRRRWWK", "KWRRBRRWK", "KWWRRRWWK", ".KWWWWWK.", "..KKKKK.."];
 
 // Text with a hard pixel outline (no blur).
+// Largest font size (up to `size`) at which `text` fits in maxW.
+function fitSize(text, size, font, weight, maxW) {
+  ctx.save();
+  ctx.font = `${weight} ${size}px ${font}`;
+  const w = ctx.measureText(text).width;
+  ctx.restore();
+  return w > maxW ? Math.max(9, Math.floor((size * maxW) / w)) : size;
+}
+
+// Put the Trap Master's reasoning into words: your strongest habit, and the trap it set against it.
+const NOTICED = {
+  rusher: "YOU NEVER SLOW DOWN.",
+  jumps_late: "YOU ALWAYS JUMP LATE.",
+  hesitant: "YOU STOP BEFORE EVERY TRAP.",
+  jump_spammer: "YOU JUMP ALL THE TIME.",
+};
+const TRAP_WHERE = {
+  rusher: "RIGHT WHERE YOU RUN",
+  jumps_late: "RIGHT AT THE EDGE",
+  hesitant: "RIGHT WHERE YOU WAIT",
+  jump_spammer: "RIGHT WHERE YOU JUMP",
+};
+function explainMove(def, before, after, habits, hit) {
+  const top = habits && habits[0] && habits[0].score >= 0.3 ? habits[0].habit : null;
+  const placed = Object.keys(def.slots).filter((k) => before[k] !== after[k] && after[k] !== "none");
+  const counter = top && placed.find((k) => TrapRules.TRAP_TYPES[after[k]].counters === top);
+  if (top && counter) {
+    const label = TrapRules.TRAP_TYPES[after[counter]].label.toUpperCase();
+    return { habit: top, noticed: NOTICED[top], did: `SO: ${label} ${TRAP_WHERE[top]}.` };
+  }
+  if (top) return { habit: top, noticed: NOTICED[top], did: null };
+  if (hit && hit.slot !== "base" && hit.count >= 2) return { noticed: `THAT SPOT GOT YOU ${hit.count} TIMES.`, did: placed.length ? "SO I CHANGED THE TRAPS AROUND IT." : null };
+  return { noticed: null, did: null };
+}
+
 function outlinedText(text, x, y, size, color, align = "center", font = FONT, weight = 700, stroke = 5) {
   ctx.save();
   ctx.font = `${weight} ${size}px ${font}`;
@@ -2805,7 +2852,44 @@ function showEnd(won) {
   if (r.score > 0) addScore({ score: r.score, diff: Game.diffId, result: won ? "escaped" : `room ${roomsCleared + 1}`, date });
   document.getElementById("end-best").textContent = isBest ? "NEW BEST!" : prevBest ? `best: ${prevBest.score}` : "";
   renderScores(document.getElementById("end-scores"), date);
+  Game.report = playReport(won, roomsCleared);
+  const rb = document.getElementById("end-report-btn");
+  if (rb) rb.textContent = navigator.share && IS_TOUCH ? "SEND PLAY REPORT" : "COPY PLAY REPORT";
 }
+
+// A short, plain-text summary of the run that a tester can send us (no names, nothing personal).
+function playReport(won, roomsCleared) {
+  const r = Game.run, total = TrapRules.ROOMS.length;
+  const top = (obj) => Object.entries(obj || {}).sort((a, b) => b[1] - a[1])[0];
+  const killer = top(r.causes);
+  const killerName = killer ? ((TrapRules.TRAP_TYPES[killer[0]] || {}).label || killer[0].replace(/_/g, " ")) : "nothing";
+  const habit = top(r.habits);
+  const vw = innerWidth, vh = innerHeight;
+  const device = !IS_TOUCH ? "computer" : vw > vh ? "phone/tablet sideways" : "phone/tablet upright";
+  return [
+    "TRAPMIND play report",
+    `Result: ${won ? "ESCAPED the dungeon" : `stopped at room ${Math.min(roomsCleared + 1, total)} (${Game.roomDef.name})`}`,
+    `Difficulty: ${Game.D.label}`,
+    `Rooms cleared: ${roomsCleared}/${total} | Deaths: ${r.deaths} | Time: ${fmtTime(r.time)} | Score: ${r.score}`,
+    `Killed most by: ${killerName}${killer ? ` (${killer[1]}x)` : ""}`,
+    `Trap Master's read on you: ${habit ? NOTICED[habit[0]] : "not enough data"}`,
+    `Room rebuilds survived: ${r.rebuildsTotal}`,
+    `Device: ${device}, screen ${vw}x${vh}`,
+    `Date: ${new Date().toISOString().slice(0, 10)}`,
+  ].join("\n");
+}
+
+async function sendReport() {
+  const text = Game.report || "";
+  const btn = document.getElementById("end-report-btn");
+  const done = (msg) => { if (btn) { const old = btn.textContent; btn.textContent = msg; setTimeout(() => (btn.textContent = old), 1800); } };
+  if (navigator.share && IS_TOUCH) {
+    try { await navigator.share({ title: "TRAPMIND play report", text }); return; } catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  try { await navigator.clipboard.writeText(text); done("COPIED!"); }
+  catch { window.prompt("Copy your play report:", text); }
+}
+document.getElementById("end-report-btn")?.addEventListener("click", sendReport);
 
 document.getElementById("play-btn").addEventListener("click", () => startGame(0));
 document.getElementById("end-menu-btn").addEventListener("click", showMenu);

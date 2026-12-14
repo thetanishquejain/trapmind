@@ -121,11 +121,12 @@ The key stays on the server. The browser only talks to `/api/trapmaster`.
 | `dev-server.js` | Local server for `npm run dev` |
 | `scripts/check-ai.js` | Live test of the AI connection |
 | `tests/trapmind.test.js` | Tests |
-| `docs/` | MVP document (Word and PDF) |
+| `docs/` | MVP document, component map, and [what we built](docs/what-we-built.md) |
+| `sfx/` | Meme sound clips (see `sfx/README.md`) |
 
 ## Credits
 
 The platformer engine (movement, physics, trap classes, drawing, touch controls) is based on
 [level-devil / FableDevil](https://github.com/Leonxlnx/level-devil) by **Leonxlnx**, used under the MIT License.
 The original copyright notice is kept in [LICENSE](LICENSE). TRAPMIND's rooms, art, character, music, theme,
-scoring and AI layer are new work built on top.
+scoring and AI layer are new work built on top. The full split is in [docs/what-we-built.md](docs/what-we-built.md).
