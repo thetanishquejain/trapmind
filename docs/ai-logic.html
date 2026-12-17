@@ -6,20 +6,20 @@
 <style>
   @page { size: A4; margin: 13mm 14mm; }
   * { box-sizing: border-box; }
-  body { font-family: "Segoe UI", Arial, sans-serif; color: #111; margin: 0; font-size: 11.6px; line-height: 1.42; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #111; margin: 0; font-size: 12px; line-height: 1.45; }
   h1 { font-size: 24px; margin: 0; letter-spacing: 1px; }
   .sub { margin: 2px 0 8px; font-size: 12px; }
-  h2 { font-size: 14.5px; margin: 12px 0 6px; padding-bottom: 3px; border-bottom: 2px solid #111; }
+  h2 { font-size: 15px; margin: 13px 0 6px; padding-bottom: 3px; border-bottom: 2px solid #111; }
   p { margin: 4px 0; }
   .links { border: 2px solid #111; padding: 6px 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 16px; }
   .flow { display: flex; align-items: stretch; gap: 4px; margin: 6px 0 2px; }
-  .step { flex: 1; border: 2px solid #111; padding: 5px 6px; font-size: 10.6px; line-height: 1.3; }
-  .step b { display: block; font-size: 11px; }
+  .step { flex: 1; border: 2px solid #111; padding: 5px 6px; font-size: 11px; line-height: 1.3; }
+  .step b { display: block; font-size: 11.5px; }
   .arrow { align-self: center; font-weight: 700; }
   table { width: 100%; border-collapse: collapse; }
-  th, td { border: 1.5px solid #111; padding: 4px 7px; vertical-align: top; text-align: left; }
+  th, td { border: 1.5px solid #111; padding: 5px 7px; vertical-align: top; text-align: left; }
   th { background: #111; color: #fff; font-size: 11.5px; }
-  td:first-child { width: 31%; font-weight: 600; }
+  td:first-child { width: 30%; font-weight: 600; }
   .page2 { break-before: page; }
   ul { margin: 3px 0; padding-left: 17px; }
   li { margin: 2px 0; }
@@ -29,70 +29,71 @@
 <body>
 
 <h1>TRAPMIND - AI Logic Document</h1>
-<p class="sub"><b>Why we built it this way.</b> Pragati Singh &amp; Tanishque Jain, Mesa School AI Hackathon (Term 2). 17 December 2026.</p>
+<p class="sub"><b>What we decided, and why.</b> Pragati Singh &amp; Tanishque Jain, Mesa School AI Hackathon (Term 2). 17 December 2026.</p>
 
 <div class="links">
   <div><b>Play it (works on phones):</b> https://trapmind-lilac.vercel.app</div>
   <div><b>Code:</b> https://github.com/thetanishquejain/trapmind</div>
 </div>
 
-<h2>1. The idea in one paragraph</h2>
-<p>TRAPMIND is a trap platformer where you play <b>against an AI</b>. You are Inmate #404, trying to escape 20 dungeon rooms. The AI "Trap Master" watches how you play. Every time you die, it works out your habit (do you rush? jump late? stop before traps?) and moves the traps to catch you again. Then it roasts you. The game learns <i>you</i>, so remembering the level is not enough.</p>
+<h2>1. What is TRAPMIND?</h2>
+<p>It's a jump-and-run game where you play <b>against an AI</b>. You are Inmate #404, a tired prisoner trying to escape 20 rooms full of traps.</p>
+<p>The AI is called the <b>Trap Master</b>. It watches how you play. Every time you die, it spots your bad habit and moves the traps to catch you again. Then it makes fun of you. So you can't just learn the level. The level learns <i>you</i>.</p>
 
-<h2>2. How the AI works, step by step</h2>
+<h2>2. How the AI works, in 6 steps</h2>
 <div class="flow">
-  <div class="step"><b>1. Watch</b>The game records how you move: speed, jumps, pauses, where and how you died.</div><div class="arrow">&rarr;</div>
-  <div class="step"><b>2. Read habits</b>Our code turns that into 4 habit scores.</div><div class="arrow">&rarr;</div>
-  <div class="step"><b>3. Find notes</b>The server picks the 5 most useful notes from our trap library (RAG).</div><div class="arrow">&rarr;</div>
-  <div class="step"><b>4. Ask the AI</b>The AI plans new traps and writes roasts, in a fixed format.</div><div class="arrow">&rarr;</div>
-  <div class="step"><b>5. Check</b>Our rules check the plan is fair. If not, a backup planner takes over.</div><div class="arrow">&rarr;</div>
-  <div class="step"><b>6. Show</b>Traps move, and the Trap Master says what it noticed.</div>
+  <div class="step"><b>1. Watch</b>The game notes how you play: how fast you run, when you jump, where you stop, how you die.</div><div class="arrow">&rarr;</div>
+  <div class="step"><b>2. Find your habit</b>Our code turns that into a habit, like "always rushing".</div><div class="arrow">&rarr;</div>
+  <div class="step"><b>3. Cheat sheet</b>We pick up to 5 notes from our own list of trap facts (this is RAG).</div><div class="arrow">&rarr;</div>
+  <div class="step"><b>4. Ask the AI</b>The AI picks new traps and writes a joke about you.</div><div class="arrow">&rarr;</div>
+  <div class="step"><b>5. Check</b>Our rules check the AI's plan is fair. If not, our backup takes over.</div><div class="arrow">&rarr;</div>
+  <div class="step"><b>6. Show</b>The traps move, and the AI tells you what it noticed.</div>
 </div>
 
-<h2>3. Decisions about the game, and why</h2>
+<h2>3. Our game choices, and why</h2>
 <table>
-  <tr><th>Decision</th><th>Why we made it</th></tr>
-  <tr><td>A "rage-bait" trap game</td><td>In these games you die a lot. Every death gives the AI new data and a new chance to react, so the AI is part of every minute of play, not a one-time feature.</td></tr>
-  <tr><td>Start from an open-source engine (level-devil, MIT license, credited)</td><td>Running and jumping physics is a solved problem. Using a free engine let us spend our time on what's new: the AI, the rooms and the jokes.</td></tr>
-  <tr><td>Hand-made rooms with "trap slots"</td><td>We design each room by hand. The AI only decides what hides in certain spots (the slots). So the AI can't build an impossible room, but it still changes the level every death.</td></tr>
-  <tr><td>20 rooms and 3 difficulty modes</td><td>Players asked for more levels, so we went from 5 rooms to 20. Easy and Normal give endless tries (fun). Hard gives 2 rebuilds per room (a real challenge).</td></tr>
-  <tr><td>Phone first</td><td>Most of our testers played on phones, tablets and folding phones. The game zooms to fill any screen, and a quick tap on jump gives a full jump.</td></tr>
-  <tr><td>Humour everywhere</td><td>Dying 50 times is only fun if it's funny. So we added roasts, a tired prisoner character, and a meme sound (FAHH) on surprise deaths.</td></tr>
+  <tr><th>What we chose</th><th>Why</th></tr>
+  <tr><td>A trap game where you die a lot</td><td>Every death is a new chance for the AI to learn and fight back. So the AI is part of every minute, not just a feature on the side.</td></tr>
+  <tr><td>We started from a free, open-source game engine</td><td>Making a character run and jump is already solved. We used a free engine (level-devil, with credit) so we could spend our time on the new parts: the AI, the rooms and the jokes.</td></tr>
+  <tr><td>We design every room by hand</td><td>Each room has a few marked spots where a trap can hide. The AI only chooses what goes in those spots. So the AI can change the room, but it can't break it.</td></tr>
+  <tr><td>20 rooms and 3 difficulty levels</td><td>Players asked for more levels, so we went from 5 rooms to 20. Easy and Normal let you retry forever. Hard gives you only 2 rebuilds per room.</td></tr>
+  <tr><td>It works on phones</td><td>Most of our testers played on phones, tablets and folding phones. So the game fills any screen, and one quick tap on jump gives a full jump.</td></tr>
+  <tr><td>Lots of jokes</td><td>Dying 50 times is only fun if you're laughing. So we added roasts, a funny prisoner, and a meme sound (FAHH) when a death really surprises you.</td></tr>
 </table>
 
 <div class="page2">
-<h2>4. Decisions about the AI, and why</h2>
+<h2>4. Our AI choices, and why</h2>
 <table>
-  <tr><th>Decision</th><th>Why we made it</th></tr>
-  <tr><td>The AI only sees a small summary of how you play</td><td>It's enough to find your habits, it's fast to send, and nothing personal leaves your phone. No login, no names.</td></tr>
-  <tr><td>Our code finds your habits, not the AI</td><td>Counting jumps and pauses is maths, not language. Doing it in code makes it exact, free and testable. The AI gets a clean answer like "rusher 0.8" to work with.</td></tr>
-  <tr><td>RAG: our own notes about every trap and habit</td><td>Without notes, an AI may invent trap rules that don't exist. We wrote notes (e.g. "a falling floor punishes late jumpers") and send the 5 most useful ones with each request. We match notes by tags: simple, free, fast and easy to explain.</td></tr>
-  <tr><td>The AI must answer in a fixed format</td><td>The game needs a plan it can read, not a chat reply. The format only allows real trap names, so the answer goes straight into the game.</td></tr>
-  <tr><td>Every AI plan is checked by our rules</td><td>AI can make mistakes. We check: only real traps, the right number of traps, the room must actually change, and a spot that killed you 4 times gets cleared. Mean, but fair. A player who feels stuck quits.</td></tr>
-  <tr><td>A backup planner that never fails</td><td>If the AI is slow, down, or breaks a rule, our own rule-based planner does the same job. The game never freezes and never breaks, even offline.</td></tr>
-  <tr><td>The player never waits for the AI</td><td>The AI plans your next life in the background while you play. Each request has a time limit (3.5 to 9 seconds). If it's too slow, the backup is used.</td></tr>
-  <tr><td>Small, fast AI models (Gemini Flash Lite through OpenRouter, Gemini direct as backup)</td><td>Picking traps and writing a joke doesn't need the biggest model. Small models answer quickly and cost very little. Trying several providers means one outage doesn't stop the game.</td></tr>
-  <tr><td>The API key stays on our server</td><td>The browser never sees the key, so nobody can copy it from the game and use it.</td></tr>
-  <tr><td>The AI tells you what it noticed</td><td>In play tests we saw that people might not notice the AI at all. So after a death it says things like "YOU ALWAYS JUMP LATE. SO: FALLING FLOOR RIGHT AT THE EDGE."</td></tr>
-  <tr><td>Roast rules</td><td>Roasts must be about your real death (the trap, the seconds alive, the habit), max 14 words. No swearing, slurs, or jokes about looks or identity. Savage, but never hurtful.</td></tr>
+  <tr><th>What we chose</th><th>Why</th></tr>
+  <tr><td>The AI only gets a small summary</td><td>It sees numbers like "jumped 12 times" and "died at this spot", nothing personal. No login, no names. That's all it needs.</td></tr>
+  <tr><td>Our code finds your habit, not the AI</td><td>Counting jumps and stops is simple maths. Code does it exactly, for free, every time. The AI then gets a clear answer like "this player rushes".</td></tr>
+  <tr><td>We give the AI a cheat sheet (RAG)</td><td>On its own, an AI can make up trap rules that don't exist. So we wrote 19 short notes about our traps and habits, like "a falling floor catches late jumpers". With each request we send up to 5 notes that match this player.</td></tr>
+  <tr><td>The AI must answer in a fixed form</td><td>The game needs a plan, not a chat message. The AI fills in a form that only accepts real trap names, so the game can use the answer straight away.</td></tr>
+  <tr><td>We check every plan the AI makes</td><td>AI makes mistakes. Our rules check that it used real traps, the right number of traps, and actually changed the room. If one spot killed you 4 times, we clear it. Tough, but fair, because a player who feels stuck just quits.</td></tr>
+  <tr><td>A backup plan that always works</td><td>If the AI is slow, down, or gives a bad plan, our own code makes the plan instead. The game never freezes, even without internet.</td></tr>
+  <tr><td>You never wait for the AI</td><td>The AI plans your next life while you're still playing. If it takes too long (3.5 to 9 seconds, depending on the job), we use the backup.</td></tr>
+  <tr><td>Small, fast AI models (Gemini Flash)</td><td>Picking traps and writing one joke doesn't need a huge AI. Small models are quick and cheap. We can also switch between providers, so if one is down the game still works.</td></tr>
+  <tr><td>The secret AI key stays on our server</td><td>The key is never sent to your browser, so nobody can steal it from the game.</td></tr>
+  <tr><td>The AI tells you what it noticed</td><td>When people tested the game, we worried they wouldn't even notice the AI. So now, after a death, it says things like "YOU ALWAYS JUMP LATE. SO: FALLING FLOOR RIGHT AT THE EDGE."</td></tr>
+  <tr><td>Rules for the jokes</td><td>Every roast must be about how you really died, in 14 words or less. No swearing, and no jokes about looks or who someone is. Savage, but never hurtful.</td></tr>
 </table>
 
 <div class="two">
 <div>
-<h2>5. What we tested</h2>
+<h2>5. How we tested it</h2>
 <ul>
-  <li>21 automatic tests for the rules, the backup planner and the scoring.</li>
-  <li>A script that checks the AI connection and prints what it answers.</li>
-  <li>10+ real players, and 9 changes made from their feedback.</li>
+  <li>21 automatic tests that check our rules, the backup plan and the scores.</li>
+  <li>A small script that checks the AI is connected and shows its answer.</li>
+  <li>10+ real players, and 9 changes made from what they told us.</li>
   <li>Phones, tablets, Samsung Flip and Fold, upright and sideways.</li>
 </ul>
 </div>
 <div>
-<h2>6. What we would do next</h2>
+<h2>6. What we'd do next</h2>
 <ul>
-  <li>Save play data on the server (with permission) to tune trap timing from real deaths.</li>
-  <li>Let the AI remember you between visits.</li>
-  <li>More rooms and new trap types.</li>
+  <li>Save play data (with permission) to see where people die most, and tune the traps.</li>
+  <li>Let the AI remember you when you come back.</li>
+  <li>More rooms and new kinds of traps.</li>
 </ul>
 </div>
 </div>
