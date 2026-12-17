@@ -6,111 +6,83 @@
 <style>
   @page { size: A4; margin: 13mm 14mm; }
   * { box-sizing: border-box; }
-  body { font-family: "Segoe UI", Arial, sans-serif; color: #111; margin: 0; font-size: 12px; line-height: 1.45; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #111; margin: 0; font-size: 12.3px; line-height: 1.45; }
   h1 { font-size: 24px; margin: 0; letter-spacing: 1px; }
   .sub { margin: 2px 0 8px; font-size: 12px; }
-  h2 { font-size: 15px; margin: 13px 0 6px; padding-bottom: 3px; border-bottom: 2px solid #111; }
+  h2 { font-size: 15px; margin: 12px 0 6px; padding-bottom: 3px; border-bottom: 2px solid #111; }
   p { margin: 4px 0; }
-  ul, ol { margin: 3px 0; padding-left: 18px; }
+  ul { margin: 3px 0; padding-left: 18px; }
   li { margin: 2px 0; }
-  .box { border: 2px solid #111; padding: 7px 10px; margin: 6px 0; }
-  .flow { display: flex; gap: 4px; margin: 6px 0; }
-  .step { flex: 1; border: 2px solid #111; padding: 5px 6px; font-size: 11px; line-height: 1.3; }
-  .step b { display: block; font-size: 11.5px; }
-  .arrow { align-self: center; font-weight: 700; }
   table { width: 100%; border-collapse: collapse; }
   th, td { border: 1.5px solid #111; padding: 5px 7px; vertical-align: top; text-align: left; }
   th { background: #111; color: #fff; font-size: 11.5px; }
-  td.t { width: 54px; font-weight: 700; }
-  td.s { width: 34%; }
-  .say { font-style: italic; }
+  td.t { width: 42px; font-weight: 700; }
+  td.s { width: 30%; font-size: 11.5px; }
+  td.say { font-size: 12.5px; }
   code { font-family: Consolas, monospace; font-size: 11px; background: #eee; padding: 0 3px; }
+  .box { border: 2px solid #111; padding: 6px 10px; margin: 6px 0; }
   .page2 { break-before: page; }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 </style>
 </head>
 <body>
 
 <h1>TRAPMIND - Loom Walkthrough Script</h1>
-<p class="sub"><b>Milestone 4: walkthrough of the AI agents in our game.</b> About 4 minutes. Pragati Singh &amp; Tanishque Jain.</p>
+<p class="sub"><b>Milestone 4: walkthrough of the AI agent in our game.</b> Camera off, screen only. About 4 minutes. Read the right column out loud.</p>
 
-<h2>1. The agents you will explain</h2>
-<p>TRAPMIND has <b>one AI agent, the Trap Master</b>. It does 4 jobs, and it has 4 helpers made of plain code.</p>
-<div class="two">
-<div class="box">
-<b>The Trap Master's 4 jobs</b>
-<ol>
-  <li><b>React</b> - after every death: moves the traps for your next life and writes 3 roasts.</li>
-  <li><b>Rebuild</b> - when you lose all 3 lives: redesigns the room around your habit.</li>
-  <li><b>Arm</b> - when you clear a room: sets traps in the next room before you walk in.</li>
-  <li><b>Roasts</b> - writes a pack of jokes about how you keep dying.</li>
-</ol>
-</div>
-<div class="box">
-<b>Its 4 helpers (plain code)</b>
-<ol>
-  <li><b>Watcher</b> - records how you play.</li>
-  <li><b>Habit finder</b> - turns that into habits: rusher, late jumper, hesitant, jump spammer.</li>
-  <li><b>Cheat sheet (RAG)</b> - picks up to 5 of our 19 trap notes for the AI.</li>
-  <li><b>Checker + backup</b> - checks the AI's plan is fair; if not, our own code makes the plan.</li>
-</ol>
-</div>
-</div>
-
-<h2>2. The workflow (draw or show this on screen)</h2>
-<div class="flow">
-  <div class="step"><b>You die</b>in the game</div><div class="arrow">&rarr;</div>
-  <div class="step"><b>Watcher</b>sends a small summary of how you played</div><div class="arrow">&rarr;</div>
-  <div class="step"><b>Habit finder</b>"this player rushes"</div><div class="arrow">&rarr;</div>
-  <div class="step"><b>Cheat sheet</b>up to 5 matching notes</div><div class="arrow">&rarr;</div>
-  <div class="step"><b>Trap Master (AI)</b>new traps + roasts</div><div class="arrow">&rarr;</div>
-  <div class="step"><b>Checker</b>fair? if not, backup plan</div><div class="arrow">&rarr;</div>
-  <div class="step"><b>Game</b>traps move + "YOU ALWAYS..."</div>
-</div>
-<p>Tip: you can show the component map (<code>docs/TRAPMIND - Component Map.png</code>) for this part instead of drawing.</p>
-
-<h2>3. Get ready before you record</h2>
+<h2>Before you record (5 minutes)</h2>
 <ul>
-  <li>Open <b>https://trapmind-lilac.vercel.app</b> in Chrome or Edge on your laptop. Use full screen so the game is big.</li>
-  <li>Press <b>F12</b> to open DevTools, click the <b>Network</b> tab, and type <code>trapmaster</code> in the filter box. Keep it closed until the 2:15 part of the script.</li>
-  <li>Open the code on GitHub in another tab: <code>api/trapmaster.js</code> and <code>api/_trapnotes.js</code>.</li>
-  <li>Turn the game sound on (you want the FAHH to be heard). Close other noisy tabs and notifications.</li>
-  <li>Practise dying the same way twice (for example, always running into the first trap). That makes the AI's message about you easy to show.</li>
+  <li><b>Tab 1:</b> <code>docs/TRAPMIND - Agent Workflow.pdf</code> open full screen. It has 4 screens. Scroll one page at a time.</li>
+  <li><b>Tab 2:</b> the game, <b>https://trapmind-lilac.vercel.app</b>, in Chrome or Edge. Press <b>F12</b>, click <b>Network</b>, type <code>trapmaster</code> in the filter box, then close DevTools again (F12).</li>
+  <li><b>Tab 3:</b> GitHub, <code>api/trapmaster.js</code>. Press Ctrl+F and find <code>function checkPlan</code> so it's ready.</li>
+  <li>Game sound on. Notifications off. In Loom choose <b>Screen only</b> (no camera) and check your mic.</li>
+  <li>Practise once: run straight into the first trap 2 or 3 times. Rushing makes the AI call you a "rusher", which is easy to show.</li>
 </ul>
 
-<div class="page2">
-<h2>4. The script (what to show, what to say)</h2>
+<h2>The script</h2>
 <table>
-  <tr><th>Time</th><th>On screen</th><th>What to say</th></tr>
-  <tr><td class="t">0:00</td><td class="s">Game menu, both of you on camera if possible.</td>
-    <td class="say">"Hi, we're Pragati and Tanishque. This is TRAPMIND, a trap game where you play against an AI called the Trap Master. Every time you die, it learns how you play and moves the traps to catch you again."</td></tr>
-  <tr><td class="t">0:20</td><td class="s">Click start. Play room 1 and die on purpose, running fast into a trap.</td>
-    <td class="say">"Let me just run in like a normal person... and I'm dead. Now watch what the Trap Master does."</td></tr>
-  <tr><td class="t">0:40</td><td class="s">Point at the roast bubble with the small "AI" tag, then at the message in the middle.</td>
-    <td class="say">"First, it roasted me. That joke was written live by the AI, about my real death. Second, it says what it noticed about me and which trap it moved. That's the agent working."</td></tr>
-  <tr><td class="t">1:05</td><td class="s">Die 2 or 3 more times the same way. Show the traps in new places.</td>
-    <td class="say">"Every death, the traps move. If I keep rushing, it puts traps exactly where I run. You can't just learn the level, because the level is learning you."</td></tr>
-  <tr><td class="t">1:35</td><td class="s">Show the workflow (section 2) or the component map.</td>
-    <td class="say">"Here's how it works. The game watches how I play: speed, jumps, pauses, where I die. Our code turns that into a habit, like 'rusher'. Then we give the AI a cheat sheet: up to 5 notes about our traps, so it doesn't make things up. The AI plans new traps and writes roasts. Then our rules check the plan is fair."</td></tr>
-  <tr><td class="t">2:15</td><td class="s">Open DevTools &rarr; Network. Die once. Click the <code>trapmaster</code> request &rarr; Response.</td>
-    <td class="say">"This is the real answer from the AI. Here it says ai: true, and the model, Gemini Flash Lite. Here are the habits it found, like rusher. These are the notes it used, and these are the roasts it wrote for me."</td></tr>
-  <tr><td class="t">2:50</td><td class="s">GitHub tab: <code>api/trapmaster.js</code>, scroll to the <code>checkPlan</code> part.</td>
-    <td class="say">"We never trust the AI blindly. This checker makes sure it only uses real traps, the right number of them, and actually changes the room. If a spot killed you 4 times, we clear it, so it's mean but fair."</td></tr>
-  <tr><td class="t">3:15</td><td class="s">Stay on the code, or show the game again.</td>
-    <td class="say">"And if the AI is slow or gives a bad plan, our own backup code makes the plan instead. So the game never freezes, and you never wait for the AI."</td></tr>
-  <tr><td class="t">3:35</td><td class="s">Back to the game. Win a room, show the next room starting.</td>
-    <td class="say">"When you clear a room, the agent already sets traps in the next one based on your habit. So it follows you through all 20 rooms."</td></tr>
-  <tr><td class="t">3:55</td><td class="s">Game menu or your faces.</td>
-    <td class="say">"That's TRAPMIND. Play it at trapmind-lilac.vercel.app, on your phone or laptop. Good luck. The Trap Master is watching."</td></tr>
+  <tr><th>Time</th><th>On screen</th><th>Say this</th></tr>
+  <tr><td class="t">0:00</td><td class="s">Tab 1, <b>Screen 1</b> (The Trap Master).</td>
+    <td class="say">"Hi, I'm Tanishque. My teammate Pragati and I built TRAPMIND, a trap game where you play against an AI agent called the Trap Master. In this video I'll show you what the agent does, how it works step by step, and how we keep it fair."</td></tr>
+  <tr><td class="t">0:20</td><td class="s">Stay on Screen 1. Move the mouse across the 4 boxes as you say them.</td>
+    <td class="say">"The Trap Master has four jobs. One, React: every time you die, it moves the traps for your next life and roasts you. Two, Rebuild: if you lose all three lives, it redesigns the whole room around your habit. Three, Arm: when you clear a room, it sets the traps in the next room before you walk in. And four, it writes roasts, short jokes about how you keep dying."</td></tr>
+  <tr><td class="t">0:50</td><td class="s">Switch to <b>Tab 2</b>, the game. Start room 1. Run straight into a trap and die.</td>
+    <td class="say">"Let me show you. I'll play like most people do, and just run... and I'm dead. Now watch the screen."</td></tr>
+  <tr><td class="t">1:05</td><td class="s">Point the mouse at the roast bubble (small "AI" tag), then at the message in the middle.</td>
+    <td class="say">"First, the roast. That joke was written live by the AI, about the way I just died. Second, this message tells me what the agent noticed about how I play, and which trap it moved because of it."</td></tr>
+  <tr><td class="t">1:25</td><td class="s">Die 2 more times the same way. Show the traps in new places.</td>
+    <td class="say">"If I keep rushing, it keeps putting traps right where I run. So you can't just memorise the level. The level is learning you."</td></tr>
+  <tr><td class="t">1:45</td><td class="s">Back to <b>Tab 1</b>, <b>Screen 2</b> (the flowchart). Follow the arrows with the mouse.</td>
+    <td class="say">"Here's what happens behind the scenes. It starts with one of three moments: you die, you lose all three lives, or you clear a room. Step one, the game watches how you played: your speed, your jumps, where you stopped and where you died. Step two, our code turns that into a habit, like rusher, late jumper, hesitant or jump spammer."</td></tr>
+  <tr><td class="t">2:10</td><td class="s">Stay on Screen 2. Point at boxes 3, 4 and 5.</td>
+    <td class="say">"Step three is the cheat sheet. We wrote 19 short notes about our traps and habits, and we send the AI up to five that match you. This is called RAG, and it stops the AI from making up traps that don't exist. Step four, the AI picks the new traps and writes the roasts. Step five, our code checks the plan. If it's fair, the game changes. If not, or if the AI is too slow, our backup plan takes over. Then you play again, and it all repeats."</td></tr>
+  <tr><td class="t">2:45</td><td class="s"><b>Screen 3</b> (in and out).</td>
+    <td class="say">"This is what the AI actually gets: a small summary with just numbers, like the room, how many times you died, where, and your habit, plus the cheat sheet notes. No login, no names, nothing personal. And this is what it sends back: a plan in a fixed form, so it can only use real trap names, plus the roasts."</td></tr>
+  <tr><td class="t">3:05</td><td class="s"><b>Tab 2</b>. Press F12 (Network is ready). Die once. Click the <code>trapmaster</code> line, then <b>Response</b>.</td>
+    <td class="say">"And here's the real thing, live. This is the agent's answer for the death I just had. Here it says ai: true, and here's the model. These are the habits it found, these are the notes it used, and these are the roasts it wrote."</td></tr>
+  <tr><td class="t">3:25</td><td class="s"><b>Tab 3</b>, GitHub, <code>checkPlan</code>. Then <b>Tab 1</b>, <b>Screen 4</b>.</td>
+    <td class="say">"We never trust the AI blindly. This checker throws a plan out if it uses a trap that doesn't exist, the wrong number of traps, or doesn't change the room. And if one spot killed you four times, we clear it, so it's mean but fair. If the plan fails, or the AI is slow or down, our own code makes the plan instead. So the game never freezes, and you never wait for the AI."</td></tr>
+  <tr><td class="t">3:55</td><td class="s"><b>Tab 2</b>, the game menu.</td>
+    <td class="say">"That's the Trap Master. You can play TRAPMIND at trapmind-lilac.vercel.app, on your phone or your laptop. Good luck. It's watching. Thanks for watching."</td></tr>
 </table>
 
-<h2>5. Tips for a good Loom</h2>
+<div class="page2">
+<h2>If something goes wrong while recording</h2>
 <ul>
-  <li><b>Talk like you're showing a friend.</b> You don't need to read every word. Use the script as a guide.</li>
-  <li><b>Split it:</b> one of you plays and talks about the game, the other explains the workflow and code.</li>
-  <li><b>If the AI is slow on one death,</b> that's fine. Say "here the backup took over", which shows the safety net works.</li>
-  <li><b>Keep it under 5 minutes.</b> Re-record a part if you mess up. Loom lets you trim the start and end.</li>
+  <li><b>The message says the backup took over, or Response shows <code>ai: false</code>:</b> just say "here our backup plan made the move, which is the safety net I'll show in a minute." It still proves the system works. Then die once more to show an <code>ai: true</code> answer.</li>
+  <li><b>You don't see a <code>trapmaster</code> line in Network:</b> DevTools must be open <i>before</i> you die. Open it, then die again.</li>
+  <li><b>You lose your place:</b> pause the Loom, go back to the last time mark, and carry on. You can cut the mistake out afterwards.</li>
+  <li><b>Too long:</b> skip the 1:25 part (dying twice more). The video still makes sense.</li>
 </ul>
+
+<h2>Short version of each part (if you'd rather speak freely)</h2>
+<div class="box">
+  <b>1.</b> What it is: an AI agent that learns how you play and moves the traps.<br>
+  <b>2.</b> Its 4 jobs: React, Rebuild, Arm, Roasts.<br>
+  <b>3.</b> Show it live: die, point at the roast and the "you always..." message.<br>
+  <b>4.</b> The 6 steps: watch, find habit, cheat sheet (RAG), AI plans, check, game changes.<br>
+  <b>5.</b> Proof: the real answer in DevTools (ai: true, habits, notes, roasts).<br>
+  <b>6.</b> Safety: checker rules + backup plan, so the game never freezes.
+</div>
 </div>
 
 </body>
