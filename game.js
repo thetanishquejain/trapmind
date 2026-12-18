@@ -238,19 +238,34 @@ const AudioFX = (() => {
 const keys = {};
 let jumpBuffered = 0;
 let touchJumpAt = -1e9;   // when the on-screen jump button was last pressed (performance.now)
+// Some keyboards, laptops and input tools (IMEs, remote desktops, older browsers) send an
+// empty or unusual e.code. Fall back to e.key, then to the legacy keyCode, so the
+// arrows / WASD / Space always map to the same names.
+const KEY_BY_CODE = { 37: "ArrowLeft", 38: "ArrowUp", 39: "ArrowRight", 40: "ArrowDown", 32: "Space",
+  65: "KeyA", 68: "KeyD", 87: "KeyW", 82: "KeyR", 77: "KeyM", 70: "KeyF", 13: "Enter" };
+const KNOWN_KEYS = new Set(Object.values(KEY_BY_CODE));
+const KEY_BY_NAME = { ArrowLeft: "ArrowLeft", Left: "ArrowLeft", ArrowRight: "ArrowRight", Right: "ArrowRight",
+  ArrowUp: "ArrowUp", Up: "ArrowUp", ArrowDown: "ArrowDown", Down: "ArrowDown", " ": "Space", Spacebar: "Space",
+  Enter: "Enter", a: "KeyA", d: "KeyD", w: "KeyW", r: "KeyR", m: "KeyM", f: "KeyF" };
+function keyId(e) {
+  if (KNOWN_KEYS.has(e.code)) return e.code;
+  const k = typeof e.key === "string" ? (e.key.length === 1 ? e.key.toLowerCase() : e.key) : "";
+  return KEY_BY_NAME[k] || KEY_BY_CODE[e.keyCode || e.which] || e.code || k;
+}
 addEventListener("keydown", (e) => {
-  if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(e.key)) e.preventDefault();
-  if (!keys[e.code]) {
-    if (["Space", "ArrowUp", "KeyW"].includes(e.code)) jumpBuffered = 0.12;
+  const id = keyId(e);
+  if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(id)) e.preventDefault();
+  if (!keys[id]) {
+    if (["Space", "ArrowUp", "KeyW"].includes(id)) jumpBuffered = 0.12;
   }
-  keys[e.code] = true;
-  if (e.code === "KeyR" && Game.state === "play") Game.restartLevel(true);
-  if ((e.code === "Enter" || e.code === "Space") && Game.state === "verdict") Game.resumeAfterVerdict();
-  if (e.code === "KeyM") setMuteIcon(AudioFX.toggleMute());
-  if (e.code === "KeyF") toggleFullscreen();
+  keys[id] = true;
+  if (id === "KeyR" && Game.state === "play") Game.restartLevel(true);
+  if ((id === "Enter" || id === "Space") && Game.state === "verdict") Game.resumeAfterVerdict();
+  if (id === "KeyM") setMuteIcon(AudioFX.toggleMute());
+  if (id === "KeyF") toggleFullscreen();
   AudioFX.init();
 });
-addEventListener("keyup", (e) => (keys[e.code] = false));
+addEventListener("keyup", (e) => (keys[keyId(e)] = false));
 // If the window loses focus while a key is held (alt-tab, a screen recorder, a popup),
 // the keyup never arrives and the key stays "held": left+right then cancel and the
 // player can't move. Let go of everything whenever focus is lost.
