@@ -251,6 +251,16 @@ addEventListener("keydown", (e) => {
   AudioFX.init();
 });
 addEventListener("keyup", (e) => (keys[e.code] = false));
+// If the window loses focus while a key is held (alt-tab, a screen recorder, a popup),
+// the keyup never arrives and the key stays "held": left+right then cancel and the
+// player can't move. Let go of everything whenever focus is lost.
+function releaseAllInput() {
+  for (const k in keys) keys[k] = false;
+  if (typeof touch !== "undefined") { touch.left = touch.right = touch.jump = false; }
+  document.querySelectorAll(".tc-btn.held").forEach((b) => b.classList.remove("held"));
+}
+addEventListener("blur", releaseAllInput);
+document.addEventListener("visibilitychange", () => { if (document.hidden) releaseAllInput(); });
 
 // touch input (mobile)
 const touch = { left: false, right: false, jump: false };
