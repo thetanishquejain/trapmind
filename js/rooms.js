@@ -506,6 +506,7 @@ const ROOM_BUILDERS = {
     solids: [ground(0, 200), ground(290, 520), ground(610, 960), ROOF()],
     ceil: { s1: 30, s2: 30 },
     door: new Door([{ x: 905, y: 416 }]),
+    doorSpikes: false,   // you land right here after jumping the fake EXIT: spikes too made it near impossible
     traps: [
       cause(new Laser({ x: 160, y: 24, len: 456, vertical: true, period: 2.0 / D.hazard, phase: 0.0 }), "laser"),
       cause(new Laser({ x: 420, y: 24, len: 456, vertical: true, period: 2.0 / D.hazard, phase: 0.33 }), "laser"),
@@ -548,9 +549,10 @@ function buildRoom(roomId, layout, D) {
     traps.push(...s.traps);
   }
   // DOOR TROLL (Normal and Hard): walk up to the real exit and spikes shoot up right in front of it.
-  // You have to jump INTO the door. Only for doors that stay put.
+  // You have to jump INTO the door. Only for doors that stay put,
+  // and not in rooms that set doorSpikes: false.
   const door = base.door;
-  if (D.extraTraps >= 1 && door && door.positions.length === 1) {
+  if (D.extraTraps >= 1 && base.doorSpikes !== false && door && door.positions.length === 1) {
     const d = door.positions[0], fy = d.y + 64;
     const floorUnder = (x0, x1) => solids.some((q) => Math.abs(q.y - fy) < 2 && q.x <= x0 && q.x + q.w >= x1);
     const left = d.x - 42, right = d.x + 40;

@@ -127,6 +127,23 @@ function call(body) {
     assert.ok(!Roasts.pick({ cause: "spikes_pop", count: 1, alive: 5, room: "X", deathsInRoom: 3 }).ai);
   });
 
+  // Loads js/rooms.js with stand-in trap classes that only record what they were built with.
+  await test("no room puts door spikes where you land after jumping over a fake EXIT", () => {
+    const src = require("fs").readFileSync(require("path").join(__dirname, "../js/rooms.js"), "utf8");
+    const names = [...new Set([...src.matchAll(/new ([A-Z]\w+)\(/g)].map((m) => m[1]))].filter((n) => !["Shard", "PowerUp", "Set"].includes(n));
+    const stubs = names.map((n) => `class ${n} { constructor(...a) { this.kind = "${n}"; this.args = a; if ("${n}" === "Door") this.positions = a[0]; } }`).join("\n");
+    const buildRoom = new Function("TrapRules", `const W = 960, H = 540, R = (x, y, w, h) => ({ x, y, w, h });\n${stubs}\n${src}\nreturn buildRoom;`)(R);
+    for (const diff of DIFFS) for (const room of R.ROOMS) {
+      const { traps } = buildRoom(room.id, room.defaultLayout, R.difficultyById(diff));
+      const spikes = traps.filter((t) => t.cause === "door_spikes");
+      for (const f of traps.filter((t) => t.kind === "FakeDoor")) for (const s of spikes) {
+        const [fx, fy] = f.args, [sx, sy, sw] = s.args;
+        if (sy !== fy + 64) continue;                                  // on another floor
+        const gap = Math.max(sx - (fx + 44), fx - 6 - (sx + sw));      // safe floor between the two
+        assert.ok(gap >= 100, `room ${room.id} (${diff}): only ${gap} px to land between the fake door and the spikes`);
+      }
+    }
+  });
   await test("API validate() rejects bad input and clamps telemetry", () => {
     assert.ok(api.validate(null).error);
     assert.ok(api.validate({ mode: "hack", room: 1 }).error);
