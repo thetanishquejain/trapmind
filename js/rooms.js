@@ -506,13 +506,12 @@ const ROOM_BUILDERS = {
     solids: [ground(0, 200), ground(290, 520), ground(610, 960), ROOF()],
     ceil: { s1: 30, s2: 30 },
     door: new Door([{ x: 905, y: 416 }]),
-    doorSpikes: false,   // you land right here after jumping the fake EXIT: spikes too made it near impossible
+    doorSpikes: false,   // the lasers are the challenge here: no last-second trick at the exit
     traps: [
       cause(new Laser({ x: 160, y: 24, len: 456, vertical: true, period: 2.0 / D.hazard, phase: 0.0 }), "laser"),
       cause(new Laser({ x: 420, y: 24, len: 456, vertical: true, period: 2.0 / D.hazard, phase: 0.33 }), "laser"),
       cause(new Laser({ x: 700, y: 24, len: 456, vertical: true, period: 2.0 / D.hazard, phase: 0.66 }), "laser"),
       cause(new Laser({ x: 250, y: 392, len: 400, vertical: false, period: 2.6 / D.hazard, phase: 0.3 }), "laser"),
-      hidden(new FakeDoor(780, 416, { label: "EXIT" }), "fake_door"),
       new Note(330, 440, "wait for it..."),
       new Shard(245, 410, "r19a"), new Shard(565, 410, "r19b"), new Shard(860, 440, "r19c"),
     ],
